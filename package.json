@@ -1,0 +1,32 @@
+{
+  "name": "siyuan-typst-notes",
+  "version": "0.5.0",
+  "description": "Write and typeset notes with Typst inside SiYuan",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "sync-assets": "node scripts/sync-assets.mjs",
+    "build": "npm run sync-assets && vite build && node scripts/zip.mjs",
+    "build:only": "vite build",
+    "dev": "npm run sync-assets && vite build --watch",
+    "check": "tsc --noEmit",
+    "test:worker": "node scripts/test-worker.mjs"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "@lezer/highlight": "^1.2.5"
+  },
+  "devDependencies": {
+    "@jsfi/typst-wasm": "0.1.0",
+    "@types/node": "^26.6.11",
+    "fflate": "^0.8.3",
+    "sass": "^1.108.2",
+    "siyuan": "^1.3.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.0"
+  }
+}

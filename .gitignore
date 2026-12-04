@@ -1,0 +1,59 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+.npm-cache/
+
+# Build output and packaged plugin
+dist/
+siyuan-typst*.zip
+package.zip
+*.tgz
+
+# Generated files copied by `npm run sync-assets`
+public/vendor/
+public/fonts/
+public/licenses/
+public/plugin.json
+public/icon.png
+public/preview.png
+public/README.md
+public/README.zh-CN.md
+public/screenshots/
+
+# Large third-party font (sync-assets downloads or copies it)
+assets/fonts/*.ttf
+assets/fonts/*.otf
+assets/fonts/*.ttc
+
+# Local development and browser-test scratch
+.research/
+.downloads/
+.chrome-*/
+.tmp-*
+screen.png
+
+# Logs and caches
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.eslintcache
+*.tsbuildinfo
+coverage/
+.nyc_output/
+
+# Environment and local overrides
+.env
+.env.*
+!.env.example
+*.local
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
