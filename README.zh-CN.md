@@ -53,24 +53,18 @@ npm run build       # 生成 dist/ 和 siyuan-typst-notes.zip
 
 安装后插件会自动检测。也可以在 **设置 → 编译引擎** 中手动选择 **本地 Typst CLI**，或在 **Typst 可执行文件** 中填写完整路径（例如 `C:\Users\you\AppData\Local\Microsoft\WinGet\Links\typst.exe`），然后点 **检测** 查看结果。
 
-### 保存 Typst 项目（桌面端）
+### 保存到笔记本
 
-默认本地编译使用系统临时目录，编译后即删除。要保留项目、使用多文件 include 或图片：
+Typst 文档就是普通思源文档，保存在你选择的 **思源笔记本** 中。
 
-1. **设置 → 项目保存位置** → **选择文件夹**（或点 **默认位置**）。
-2. **新建 Typst 文档**时也可以直接指定该文档的项目位置；工作台的文件夹按钮里可随时 **选择项目位置 / 恢复全局位置**。
-3. 每个 Typst 块会在该目录下创建 `<文档标题>-<块ID>/` 文件夹，并写入 `main.typ`。
-3. 把 `chapter.typ`、`fig.png` 等文件放进同一个文件夹，就可以正常使用：
+- **设置 → 默认笔记本**：设置新建 Typst 文档的默认笔记本。
+- **新建 Typst 文档**：弹窗里可以选择保存到哪个笔记本；文档会直接创建在该笔记本根目录。
+- 之后可以在思源文件树中移动、重命名或拖动到其他笔记本，和普通文档完全一样。
+- 文档内容是单个 Typst 块，源码随文档保存、同步、搜索和历史记录。
 
-   ```typst
-   #include "chapter.typ"
-   #import "utils.typ": helper
-   #image("fig.png")
-   ```
+> 当前版本以“文档 + Typst 块”为单位，不提供独立的磁盘项目目录，也不支持多文件 `#include` / `#import` 项目。本地 Typst CLI 仍支持包和系统字体。
 
-4. 工作台顶部会出现文件夹按钮，点击可直接打开项目目录。
-
-`main.typ` 是思源块源码的镜像：每次保存或本地编译都会覆盖它。**以思源块中的源码为准**；直接编辑 `main.typ` 的内容会在下次保存时被覆盖，但同目录下的其他文件会保留。
+工作台的 **保存** 按钮和自动保存都会直接写回当前块的源码，底部会显示“已保存 / 未保存 / 保存失败”。
 
 ## 使用
 
@@ -83,7 +77,7 @@ npm run build       # 生成 dist/ 和 siyuan-typst-notes.zip
 - 或在空行输入 `/typst` 选择 **Typst 文档块**；
 - 或命令面板搜索“插入 Typst 块”。
 
-插入后会生成一个带示例内容的块，并自动打开工作台。
+插入后会生成一个空白 Typst 块，并自动打开工作台；不包含任何预置模板。
 
 ### 新建整篇 Typst 文档
 
@@ -108,12 +102,11 @@ Typst 块在文档中直接显示排版结果。鼠标悬停可看到 **编辑 /
 
 - **编译引擎**：自动（优先本地）/ 本地 Typst CLI / 内置 WebAssembly；
 - **Typst 可执行文件**：留空自动查找，或填写完整路径；
-- **项目保存位置**：全局项目目录，支持原生文件夹选择；
+- **默认笔记本**：新建 Typst 文档默认保存到哪个思源笔记本；
 - **本地 Typst 状态**：检测并显示版本与路径；
 - 输入时自动编译、自动保存；
 - **自动编译延迟 / 自动保存延迟**（毫秒）；
 - **默认预览缩放**、**显示行号**；
-- **在项目中保留 PDF**；
 - 编辑器字号、预览最大宽度；
 - 清空本次会话的编译缓存；
 - 查看内置字体说明。
@@ -121,7 +114,7 @@ Typst 块在文档中直接显示排版结果。鼠标悬停可看到 **编辑 /
 ## 限制
 
 - **本地 Typst 仅桌面端可用**。浏览器和移动端只能使用内置 WebAssembly；WebAssembly 不支持 `@preview/...` 包和系统字体。
-- **项目文件仍需手动管理**：设置项目目录后，本地引擎支持 `#include` / `#import` / 图片，但插件不提供项目文件树或资源导入界面；需要自己把文件放进对应文件夹。浏览器和内置 WASM 无法读取这些文件。
+- 当前以“一个思源文档 + 一个 Typst 块”为单位，**不支持多文件 `#include` / `#import` 项目**，也没有独立的磁盘项目目录。
 - 内置 WebAssembly 首次加载需要约 25.7 MB 的 wasm 和 20 MB 字体；本地 Typst 会跳过这一步。插件解压后约 50 MB（保留离线回退）。
 - 不支持思源发布服务（`disabledInPublish: true`）。
 - Typst 源码中不能出现单独一行的 `;;;`：它是思源自定义块的边界标记，保存时会提示改写。
@@ -141,7 +134,7 @@ Typst 块在文档中直接显示排版结果。鼠标悬停可看到 **编辑 /
 ```
 
 - **自定义块**：思源 3.8.3+ 的 `customBlockRenders` 接口，内容保存在块的 `data-content`，因此可被搜索、同步与历史记录。
-- **本地引擎**：桌面端通过 SiYuan 的 Electron `window.require` 调用 `child_process.execFile`，把源码写入临时目录或选定的项目目录，运行 `typst compile --diagnostic-format short --root <项目或临时目录> --font-path <插件字体> ...`，读取生成的 SVG 或 PDF，并解析短格式错误。支持 `@preview` 包、系统字体和项目内的相对文件。
+- **本地引擎**：桌面端通过 SiYuan 的 Electron `window.require` 调用 `child_process.execFile`，把源码写入系统临时目录，运行 `typst compile --diagnostic-format short --root <临时目录> --font-path <插件字体> ...`，读取生成的 SVG 或 PDF，并解析短格式错误。支持 `@preview` 包和系统字体。
 - **WASM 回退**：`@jsfi/typst-wasm`（Typst 0.15.1）在独立 ES module worker 中运行，不阻塞编辑器；浏览器和未安装本地 Typst 的机器使用它。
 - **字体**：Noto Sans SC VF、Libertinus Serif、New Computer Modern Math、DejaVu Sans Mono，均随插件分发；本地引擎会额外使用系统字体。
 - **编辑器**：CodeMirror 6 + 一个轻量的 Typst StreamLanguage 语法高亮。

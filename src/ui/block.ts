@@ -106,6 +106,19 @@ export function createBlockRenderer(host: BlockRendererHost) {
         const compile = async () => {
             const token = ++requestToken;
             status.classList.remove("typst-block__status--error");
+            if (!source.trim()) {
+                pages?.destroy();
+                pages = null;
+                diagnosticsElement.hidden = true;
+                diagnosticsElement.replaceChildren();
+                status.textContent = "空白 Typst 文档";
+                const empty = document.createElement("div");
+                empty.className = "typst-block__error-hint";
+                empty.innerHTML = `<span>空白 Typst 文档</span><button class="typst-block__empty-action" type="button">开始编辑</button>`;
+                empty.querySelector("button")?.addEventListener("click", () => host.openStudio(blockId));
+                body.replaceChildren(empty);
+                return;
+            }
             setBusy("正在加载 Typst 引擎…");
             // The first compile in a session also downloads the wasm module and fonts.
             const unsubscribe = typstCompiler.onStatus(({detail}) => {

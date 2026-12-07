@@ -1,8 +1,7 @@
-import {Menu} from "siyuan";
 import {typstCompiler} from "../compiler/client";
 import type {TypstConfig, TypstDiagnostic} from "../constants";
 import {createTypstEditor, type TypstEditorHandle} from "../editor/editor";
-import {getBlockAttrs, getBlockInfo, getBlockKramdown, setBlockAttrs, updateBlockMarkdown} from "../siyuan/api";
+import {getBlockInfo, getBlockKramdown, updateBlockMarkdown} from "../siyuan/api";
 import {buildCustomBlockMarkdown, parseCustomBlockKramdown, validateSource} from "../siyuan/markdown";
 import {debounce, formatDuration, sanitizeFileName} from "../util";
 import {loadingMarkup, renderDiagnostics, SvgPagesView} from "./render";
@@ -40,8 +39,6 @@ export function mountStudio(
     let saving = false;
     let saveQueued = false;
     let zoom = host.config.defaultZoom || 1;
-    let projectPath = "";
-    let projectDirOverride = "";
 
     container.classList.add("typst-studio-host");
     container.style.setProperty("--typst-editor-font-size", `${host.config.editorFontSize || 14}px`);
@@ -60,7 +57,6 @@ export function mountStudio(
                     <span class="typst-studio__savestate" data-role="savestate">已保存</span>
                     <button class="b3-button b3-button--outline typst-studio__action" data-action="save">${icon("iconCheck")}<span>保存</span></button>
                     <button class="b3-button typst-studio__action" data-action="export">${icon("iconDownload")}<span>导出 PDF</span></button>
-                    <button class="b3-button b3-button--outline typst-studio__action typst-studio__action--icon" data-action="project" title="项目文件夹">${icon("iconFolder")}</button>
                     <button class="b3-button b3-button--outline typst-studio__action typst-studio__action--icon" data-action="copy" title="复制源码">${icon("iconCopy")}</button>
                 </div>
             </header>
@@ -113,23 +109,6 @@ export function mountStudio(
     const setSaveState = (text: string, kind: "muted" | "dirty" | "ok" | "error" = "muted") => {
         savestate.textContent = text;
         savestate.dataset.kind = kind;
-    };
-
-    const updateProjectButton = () => {
-        const button = container.querySelector<HTMLButtonElement>('[data-action="project"]');
-        if (!button) {
-            return;
-        }
-        button.hidden = false;
-        button.title = projectPath ? `项目文件夹：${projectPath}` : "选择项目保存位置";
-    };
-
-    const ensureProjectPath = (): string => {
-        if (!projectPath && typstCompiler.projectRootConfigured()) {
-            projectPath = typstCompiler.projectDir({blockId, title}) || "";
-        }
-        updateProjectButton();
-        return projectPath;
     };
 
     const setStats = () => {
@@ -189,12 +168,7 @@ export function mountStudio(
             showPreviewLoading();
         }
         try {
-            ensureProjectPath();
-            const result = await typstCompiler.compileSvg(source, {
-                blockId,
-                title,
-                projectDir: projectDirOverride || undefined,
-            });
+            const result = await typstCompiler.compileSvg(source, {blockId, title});
             if (disposed || token !== compileToken) {
                 return;
             }
@@ -235,15 +209,6 @@ export function mountStudio(
         setSaveState("保存中…", "muted");
         try {
             await updateBlockMarkdown(blockId, buildCustomBlockMarkdown(value));
-            if (projectDirOverride) {
-                await setBlockAttrs(blockId, {"custom-typst-project": projectDirOverride});
-                typstCompiler.setProjectDir(blockId, projectDirOverride);
-            }
-            typstCompiler.syncProjectSource(value, {
-                blockId,
-                title,
-                projectDir: projectDirOverride || undefined,
-            });
             savedSource = value;
             setSaveState("已保存", "ok");
             return true;
@@ -289,12 +254,7 @@ export function mountStudio(
         const previous = compileState.textContent;
         compileState.textContent = "正在导出 PDF…";
         try {
-            ensureProjectPath();
-            const result = await typstCompiler.compilePdf(source, {
-                blockId,
-                title,
-                projectDir: projectDirOverride || undefined,
-            });
+            const result = await typstCompiler.compilePdf(source, {blockId, title});
             if (!result.ok || !result.pdf) {
                 showDiagnostics(result.diagnostics);
                 host.notify("PDF 导出失败，请先修正源码错误。", "error");
@@ -317,80 +277,17 @@ export function mountStudio(
         }
     };
 
-    const chooseProjectDir = async () => {
-        try {
-            const dir = await typstCompiler.pickFolder();
-            if (!dir) {
-                return;
-            }
-            projectDirOverride = dir;
-            projectPath = dir;
-            typstCompiler.setProjectDir(blockId, dir);
-            await setBlockAttrs(blockId, {"custom-typst-project": dir});
-            updateProjectButton();
-            scheduleCompile.cancel();
-            void compile();
-            host.notify(`项目位置已设为：${dir}`);
-        } catch (error) {
-            host.notify(error instanceof Error ? error.message : String(error), "error");
-        }
-    };
-
-    const resetProjectDir = async () => {
-        projectDirOverride = "";
-        projectPath = "";
-        typstCompiler.setProjectDir(blockId, null);
-        try {
-            await setBlockAttrs(blockId, {"custom-typst-project": ""});
-        } catch {
-            // The in-memory override is already cleared.
-        }
-        ensureProjectPath();
-        updateProjectButton();
-        scheduleCompile.cancel();
-        void compile();
-    };
-
-    const bindAction = (action: string, handler: (event: MouseEvent) => void) => {
+    const bindAction = (action: string, handler: () => void) => {
         container.querySelectorAll<HTMLElement>(`[data-action="${action}"]`).forEach((element) => {
             element.addEventListener("click", (event) => {
                 event.preventDefault();
-                handler(event);
+                handler();
             });
         });
     };
 
     bindAction("save", () => void save());
     bindAction("export", () => void exportPdf());
-    bindAction("project", (event) => {
-        const menu = new Menu("typstProjectMenu");
-        const target = ensureProjectPath();
-        if (target) {
-            menu.addItem({
-                icon: "iconFolder",
-                label: "打开项目文件夹",
-                click: () => {
-                    void typstCompiler.openPath(target).catch((error) => {
-                        host.notify(error instanceof Error ? error.message : String(error), "error");
-                    });
-                },
-            });
-        }
-        menu.addItem({
-            icon: "iconEdit",
-            label: "选择项目位置…",
-            click: () => void chooseProjectDir(),
-        });
-        if (projectDirOverride) {
-            menu.addItem({
-                icon: "iconRefresh",
-                label: "恢复全局项目位置",
-                click: () => void resetProjectDir(),
-            });
-        }
-        const rect = (event.target as HTMLElement).getBoundingClientRect();
-        menu.open({x: rect.left, y: rect.bottom});
-    });
     bindAction("copy", () => {
         if (!editor) {
             return;
@@ -439,10 +336,9 @@ export function mountStudio(
     const load = async () => {
         previewElement.innerHTML = loadingMarkup("正在读取 Typst 源码…");
         try {
-            const [kramdown, info, attrs] = await Promise.all([
+            const [kramdown, info] = await Promise.all([
                 getBlockKramdown(blockId),
                 getBlockInfo(blockId),
-                getBlockAttrs(blockId),
             ]);
             if (disposed) {
                 return;
@@ -450,11 +346,6 @@ export function mountStudio(
             source = parseCustomBlockKramdown(kramdown) ?? "";
             savedSource = source;
             title = info?.rootTitle || "Typst";
-            projectDirOverride = attrs["custom-typst-project"] || "";
-            if (projectDirOverride) {
-                typstCompiler.setProjectDir(blockId, projectDirOverride);
-                projectPath = projectDirOverride;
-            }
             titleElement.textContent = title;
             subtitleElement.textContent = "Typst 工作台";
             editor = createTypstEditor({
@@ -483,7 +374,6 @@ export function mountStudio(
                 setSaveState("只读", "muted");
             }
             setStats();
-            ensureProjectPath();
             if (initialLine) {
                 window.setTimeout(() => editor?.goToLine(initialLine), 50);
             }

@@ -2,7 +2,7 @@
   "name": "siyuan-typst-notes",
   "author": "Typst Notes contributors",
   "url": "https://github.com/typst-notes/siyuan-typst-notes",
-  "version": "0.5.0",
+  "version": "0.6.8",
   "minAppVersion": "3.8.5",
   "backends": [
     "windows",

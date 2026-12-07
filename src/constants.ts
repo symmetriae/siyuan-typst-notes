@@ -9,23 +9,6 @@ export const LEGACY_CUSTOM_BLOCK_INFO = `${LEGACY_PLUGIN_NAME}/${CUSTOM_BLOCK_TY
 
 export const CUSTOM_BLOCK_INFO = `${encodeURIComponent(PLUGIN_NAME)}/${encodeURIComponent(CUSTOM_BLOCK_TYPE)}`;
 
-/** Typst source that is inserted for a brand new block / document. */
-export const STARTER_SOURCE = `#set page(width: 140mm, height: auto, margin: 14mm)
-#set text(size: 10.5pt, lang: "zh")
-
-= 新的 Typst 文档
-
-在这里用 Typst 书写。中文、*粗体*、_斜体_ 与行内公式 $a^2 + b^2 = c^2$ 都可以直接使用。
-
-$ integral_0^1 x^2 dif x = 1/3 $
-
-\`\`\`rust
-fn main() {
-    println!("Hello, Typst!");
-}
-\`\`\`
-`;
-
 export const FONT_FILES = [
     "NotoSansSC-VF.ttf",
     "NewCMMath-Regular.otf",
@@ -75,8 +58,10 @@ export interface TypstConfig {
     engine: TypstEngine;
     /** Optional absolute path to the typst executable; empty means auto-detect. */
     typstPath: string;
-    /** Optional folder for persistent Typst projects; empty means a temporary directory. */
+    /** Optional folder for legacy filesystem projects; unused by notebook storage. */
     projectRoot: string;
+    /** Notebook used by "New Typst document"; empty means the current notebook. */
+    defaultNotebook: string;
     autoCompileDelay: number;
     autoSaveDelay: number;
     defaultZoom: number;
@@ -93,6 +78,7 @@ export const DEFAULT_CONFIG: TypstConfig = {
     engine: "auto",
     typstPath: "",
     projectRoot: "",
+    defaultNotebook: "",
     autoCompileDelay: 450,
     autoSaveDelay: 1200,
     defaultZoom: 1,

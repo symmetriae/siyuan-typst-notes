@@ -18,7 +18,6 @@ import {
     DEFAULT_CONFIG,
     LEGACY_CUSTOM_BLOCK_INFO,
     PLUGIN_NAME,
-    STARTER_SOURCE,
     STORAGE_NAME,
     STUDIO_TAB_TYPE,
     type TypstConfig,
@@ -29,7 +28,6 @@ import {mountStudio, type StudioHandle, type StudioHost} from "./ui/studio";
 import {currentNotebookId, editorContext, isReadonly} from "./siyuan/context";
 import {
     createDocWithMd,
-    getBlockAttrs,
     getBlockInfo,
     getFirstCustomBlockId,
     insertBlockMarkdown,
@@ -59,8 +57,8 @@ export default class TypstPlugin extends Plugin {
         typstCompiler.configure({
             engine: this.config.engine,
             typstPath: this.config.typstPath,
-            projectRoot: this.config.projectRoot,
-            keepProjectPdf: this.config.keepProjectPdf,
+            projectRoot: "",
+            keepProjectPdf: false,
         });
         this.addIcons(TYPST_ICON);
 
@@ -169,8 +167,8 @@ export default class TypstPlugin extends Plugin {
         typstCompiler.configure({
             engine: this.config.engine,
             typstPath: this.config.typstPath,
-            projectRoot: this.config.projectRoot,
-            keepProjectPdf: this.config.keepProjectPdf,
+            projectRoot: "",
+            keepProjectPdf: false,
         });
     }
 
@@ -229,14 +227,10 @@ export default class TypstPlugin extends Plugin {
         }
     }
 
-    private async blockProjectContext(blockId: string): Promise<{title: string; projectDir?: string}> {
+    private async blockProjectContext(blockId: string): Promise<{title: string}> {
         try {
-            const [info, attrs] = await Promise.all([getBlockInfo(blockId), getBlockAttrs(blockId)]);
-            const projectDir = attrs["custom-typst-project"] || "";
-            if (projectDir) {
-                typstCompiler.setProjectDir(blockId, projectDir);
-            }
-            return {title: info?.rootTitle || "Typst", projectDir: projectDir || undefined};
+            const info = await getBlockInfo(blockId);
+            return {title: info?.rootTitle || "Typst"};
         } catch {
             return {title: "Typst"};
         }
@@ -319,7 +313,7 @@ export default class TypstPlugin extends Plugin {
             return;
         }
         try {
-            const markdown = buildCustomBlockMarkdown(STARTER_SOURCE);
+            const markdown = buildCustomBlockMarkdown("");
             const blockId = await insertBlockMarkdown({
                 data: markdown,
                 parentID: context.docId,
@@ -335,10 +329,10 @@ export default class TypstPlugin extends Plugin {
         }
     }
 
-    private showCreateDocDialog(): Promise<{title: string; projectDir: string} | null> {
+    private showCreateDocDialog(): Promise<{title: string; notebookId: string} | null> {
         return new Promise((resolve) => {
             let settled = false;
-            const finish = (value: {title: string; projectDir: string} | null) => {
+            const finish = (value: {title: string; notebookId: string} | null) => {
                 if (settled) {
                     return;
                 }
@@ -347,19 +341,16 @@ export default class TypstPlugin extends Plugin {
             };
             const dialog = new Dialog({
                 title: this.i18n.createDoc || "新建 Typst 文档",
-                width: "520px",
+                width: "500px",
                 content: `<div class="b3-dialog__content">
                     <label class="fn__flex-column" style="gap:8px;margin-bottom:14px">
                         <span style="color:var(--b3-theme-on-surface-light);font-size:12px">${this.i18n.docTitle || "文档标题"}</span>
                         <input class="b3-text-field fn__block" data-role="title" placeholder="例如：线性代数笔记" value="未命名 Typst 文档">
                     </label>
                     <label class="fn__flex-column" style="gap:8px">
-                        <span style="color:var(--b3-theme-on-surface-light);font-size:12px">${this.i18n.projectLocation || "项目位置（可选）"}</span>
-                        <div class="typst-project-root">
-                            <input class="b3-text-field fn__flex-1" data-role="project" placeholder="${this.i18n.projectLocationPlaceholder || "留空使用全局项目位置"}">
-                            <button class="b3-button b3-button--outline" data-role="browse" type="button">${this.i18n.chooseFolder || "选择文件夹"}</button>
-                        </div>
-                        <span style="color:var(--b3-theme-on-surface-light);font-size:11px">${this.i18n.projectLocationTip || "选择后，该文档会把 main.typ 和 include 文件保存在这个目录。"}</span>
+                        <span style="color:var(--b3-theme-on-surface-light);font-size:12px">${this.i18n.saveToNotebook || "保存到笔记本"}</span>
+                        <select class="b3-select fn__block" data-role="notebook"></select>
+                        <span style="color:var(--b3-theme-on-surface-light);font-size:11px">${this.i18n.saveToNotebookTip || "Typst 文档会作为普通文档保存在所选笔记本中。"}</span>
                     </label>
                 </div>
                 <div class="b3-dialog__action">
@@ -369,19 +360,23 @@ export default class TypstPlugin extends Plugin {
                 destroyCallback: () => finish(null),
             });
             const input = dialog.element.querySelector<HTMLInputElement>('[data-role="title"]')!;
-            const projectInput = dialog.element.querySelector<HTMLInputElement>('[data-role="project"]')!;
-            dialog.element.querySelector('[data-role="browse"]')?.addEventListener("click", () => {
-                void typstCompiler.pickFolder().then((dir) => {
-                    if (dir) {
-                        projectInput.value = dir;
-                    }
-                }).catch((error) => {
-                    this.notify(error instanceof Error ? error.message : String(error), "error");
-                });
+            const notebookSelect = dialog.element.querySelector<HTMLSelectElement>('[data-role="notebook"]')!;
+            const notebooks = (window.siyuan as unknown as {
+                notebooks?: Array<{id: string; name: string; closed?: boolean}>
+            })?.notebooks || [];
+            notebooks.filter((notebook) => !notebook.closed).forEach((notebook) => {
+                const option = document.createElement("option");
+                option.value = notebook.id;
+                option.textContent = notebook.name;
+                notebookSelect.append(option);
             });
+            const preferred = this.config.defaultNotebook || currentNotebookId();
+            if (preferred && notebooks.some((notebook) => notebook.id === preferred && !notebook.closed)) {
+                notebookSelect.value = preferred;
+            }
             const confirm = () => {
                 const value = input.value.trim() || "未命名 Typst 文档";
-                finish({title: value, projectDir: projectInput.value.trim()});
+                finish({title: value, notebookId: notebookSelect.value});
                 dialog.destroy();
             };
             dialog.element.querySelector('[data-role="cancel"]')?.addEventListener("click", () => {
@@ -407,18 +402,17 @@ export default class TypstPlugin extends Plugin {
             this.notify(this.i18n.readonly || "当前为只读模式。", "error");
             return;
         }
-        const notebook = currentNotebookId();
-        if (!notebook) {
-            this.notify(this.i18n.noNotebook || "请先打开一个笔记本。", "error");
-            return;
-        }
         const options = await this.showCreateDocDialog();
         if (!options) {
             return;
         }
+        if (!options.notebookId) {
+            this.notify(this.i18n.noNotebook || "请先选择一个笔记本。", "error");
+            return;
+        }
         try {
-            const markdown = buildCustomBlockMarkdown(STARTER_SOURCE);
-            const docId = await createDocWithMd(notebook, docPathForTitle(options.title), markdown);
+            const markdown = buildCustomBlockMarkdown("");
+            const docId = await createDocWithMd(options.notebookId, docPathForTitle(options.title), markdown);
             await setBlockAttrs(docId, {
                 "custom-typst-doc": "1",
                 "custom-typst-version": "1",
@@ -426,10 +420,6 @@ export default class TypstPlugin extends Plugin {
             openTab({app: this.app, doc: {id: docId}});
             const blockId = await this.waitForCustomBlock(docId);
             if (blockId) {
-                if (options.projectDir) {
-                    await setBlockAttrs(blockId, {"custom-typst-project": options.projectDir});
-                    typstCompiler.setProjectDir(blockId, options.projectDir);
-                }
                 window.setTimeout(() => void this.openStudio(blockId), 500);
             } else {
                 this.notify(this.i18n.createdOpenManually || "文档已创建。点击文档中的 Typst 块即可打开工作台。");
@@ -463,7 +453,6 @@ export default class TypstPlugin extends Plugin {
             const result = await typstCompiler.compilePdf(source, {
                 blockId,
                 title: context.title,
-                projectDir: context.projectDir,
             });
             if (!result.ok || !result.pdf) {
                 const message = result.diagnostics.find((item) => item.severity === "error")?.message;
@@ -525,12 +514,11 @@ export default class TypstPlugin extends Plugin {
         let autoSaveDelay!: HTMLInputElement;
         let defaultZoom!: HTMLInputElement;
         let showLineNumbers!: HTMLInputElement;
-        let keepProjectPdf!: HTMLInputElement;
+        let defaultNotebookSelect!: HTMLSelectElement;
         let fontSize!: HTMLInputElement;
         let previewWidth!: HTMLInputElement;
         let engineSelect!: HTMLSelectElement;
         let typstPathInput!: HTMLInputElement;
-        let projectRootInput!: HTMLInputElement;
         let localStatus!: HTMLElement;
         const updateLocalStatus = async (force: boolean) => {
             if (!localStatus) {
@@ -557,18 +545,17 @@ export default class TypstPlugin extends Plugin {
                     autoSaveDelay: Math.min(10000, Math.max(200, Number(autoSaveDelay.value) || 1200)),
                     defaultZoom: Math.min(2, Math.max(0.4, Number(defaultZoom.value) || 1)),
                     showLineNumbers: showLineNumbers.checked,
-                    keepProjectPdf: keepProjectPdf.checked,
                     editorFontSize: Math.min(24, Math.max(11, Number(fontSize.value) || 14)),
                     previewMaxWidth: Math.min(1600, Math.max(480, Number(previewWidth.value) || 900)),
                     engine: engineSelect.value as TypstConfig["engine"],
                     typstPath: typstPathInput.value.trim(),
-                    projectRoot: projectRootInput.value.trim(),
+                    defaultNotebook: defaultNotebookSelect.value,
                 });
                 typstCompiler.configure({
                     engine: this.config.engine,
                     typstPath: this.config.typstPath,
-                    projectRoot: this.config.projectRoot,
-                    keepProjectPdf: this.config.keepProjectPdf,
+                    projectRoot: "",
+                    keepProjectPdf: false,
                 });
                 void this.saveData(STORAGE_NAME, this.config);
             },
@@ -606,53 +593,26 @@ export default class TypstPlugin extends Plugin {
             },
         });
         this.setting.addItem({
-            title: this.i18n.settingProjectRoot || "项目保存位置",
-            description: this.i18n.settingProjectRootTip || "留空时使用系统临时目录，不保留项目。设置后每个 Typst 块会在该目录下创建“标题-块ID”文件夹，写入 main.typ；可把要 include/import 的 .typ、图片等放在同一文件夹。",
+            title: this.i18n.settingDefaultNotebook || "默认笔记本",
+            description: this.i18n.settingDefaultNotebookTip || "新建 Typst 文档时默认保存到这个笔记本；创建时仍可更改。",
             createActionElement: () => {
-                const wrapper = document.createElement("div");
-                wrapper.className = "typst-project-root";
-                projectRootInput = document.createElement("input");
-                projectRootInput.className = "b3-text-field fn__flex-1";
-                projectRootInput.placeholder = typstCompiler.defaultProjectRoot() || "留空使用临时目录";
-                projectRootInput.value = this.config.projectRoot;
-                const choose = document.createElement("button");
-                choose.className = "b3-button b3-button--outline";
-                choose.textContent = this.i18n.chooseFolder || "选择文件夹";
-                choose.addEventListener("click", () => {
-                    void typstCompiler.pickFolder().then((directory) => {
-                        if (directory) {
-                            projectRootInput.value = directory;
-                        }
-                    }).catch((error) => {
-                        this.notify(error instanceof Error ? error.message : String(error), "error");
-                    });
+                defaultNotebookSelect = document.createElement("select");
+                defaultNotebookSelect.className = "b3-select fn__size200";
+                const current = document.createElement("option");
+                current.value = "";
+                current.textContent = this.i18n.currentNotebook || "当前笔记本";
+                defaultNotebookSelect.append(current);
+                const notebooks = (window.siyuan as unknown as {
+                    notebooks?: Array<{id: string; name: string; closed?: boolean}>
+                })?.notebooks || [];
+                notebooks.filter((notebook) => !notebook.closed).forEach((notebook) => {
+                    const option = document.createElement("option");
+                    option.value = notebook.id;
+                    option.textContent = notebook.name;
+                    defaultNotebookSelect.append(option);
                 });
-                const useDefault = document.createElement("button");
-                useDefault.className = "b3-button b3-button--outline";
-                useDefault.textContent = this.i18n.useDefault || "默认位置";
-                useDefault.addEventListener("click", () => {
-                    const value = typstCompiler.defaultProjectRoot();
-                    if (value) {
-                        projectRootInput.value = value;
-                    } else {
-                        this.notify(this.i18n.folderPickerFailed || "无法确定默认位置，请手动填写。", "error");
-                    }
-                });
-                const open = document.createElement("button");
-                open.className = "b3-button b3-button--outline";
-                open.textContent = this.i18n.openFolder || "打开";
-                open.addEventListener("click", () => {
-                    const target = projectRootInput.value.trim() || typstCompiler.defaultProjectRoot();
-                    if (!target) {
-                        this.notify(this.i18n.folderPickerFailed || "请先设置项目位置。", "error");
-                        return;
-                    }
-                    void typstCompiler.openPath(target).catch((error) => {
-                        this.notify(error instanceof Error ? error.message : String(error), "error");
-                    });
-                });
-                wrapper.append(projectRootInput, choose, useDefault, open);
-                return wrapper;
+                defaultNotebookSelect.value = this.config.defaultNotebook || "";
+                return defaultNotebookSelect;
             },
         });
         this.setting.addItem({
@@ -748,17 +708,6 @@ export default class TypstPlugin extends Plugin {
                 showLineNumbers.className = "b3-switch fn__flex-center";
                 showLineNumbers.checked = this.config.showLineNumbers;
                 return showLineNumbers;
-            },
-        });
-        this.setting.addItem({
-            title: this.i18n.settingKeepProjectPdf || "在项目中保留 PDF",
-            description: this.i18n.settingKeepProjectPdfTip || "导出 PDF 时同时在项目目录写入 main.pdf。",
-            createActionElement: () => {
-                keepProjectPdf = document.createElement("input");
-                keepProjectPdf.type = "checkbox";
-                keepProjectPdf.className = "b3-switch fn__flex-center";
-                keepProjectPdf.checked = this.config.keepProjectPdf;
-                return keepProjectPdf;
             },
         });
         this.setting.addItem({

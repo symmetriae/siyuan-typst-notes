@@ -45,5 +45,5 @@ export function validateSource(source: string): string | null {
 
 export function docPathForTitle(title: string): string {
     const safe = title.replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim() || "未命名 Typst 文档";
-    return `/Typst/${safe}`;
+    return `/${safe}`;
 }

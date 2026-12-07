@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.6.8
+
+- Remove the Savor smooth-caret suppression. Hiding it made the caret invisible when editing normal text in the same document; the theme caret is left untouched.
+
+## 0.6.7
+
+- Hide the Savor smooth caret for the whole document whenever it contains a Typst block, not only while the block is selected. The theme re-shows the caret while scrolling or dragging and sizes it to the entire content height.
+
+## 0.6.6
+
+- Fix the long vertical line when selecting a Typst block under the Savor theme: the theme’s fixed-position “smooth caret” is now hidden while a Typst block is selected or hovered.
+- Restore the original inline block border/background/page shadow; the earlier border and height changes were based on a wrong diagnosis.
+
+## 0.6.5
+
+- Make the inline preview background white and remove the page shadow, so the side edge of a tall A4 page no longer looks like a dark vertical line.
+
+## 0.6.4
+
+- Remove the 1px border around inline Typst blocks; on a tall A4 page this border ran down the whole editor as a vertical line.
+- Limit inline previews to 60vh with internal scrolling.
+
+## 0.6.3
+
+- Constrain inline Typst previews to 78vh with internal scrolling, so tall default A4 pages (for example a document with only `= Hello world`) cannot leave a page edge or border running through the whole editor.
+- Remove the wide page shadow that looked like a dark vertical band on tall pages.
+
+## 0.6.2
+
+- Remove the vertical border on the studio splitter that could look like a black line through the editor/application.
+- Clip the studio body so the splitter cannot overflow its tab.
+
+## 0.6.1
+
+- New Typst blocks and documents start empty; the sample/starter template is removed.
+- Empty blocks show a “空白 Typst 文档 / 开始编辑” placeholder instead of compiling a blank page.
+
+## 0.6.0
+
+- Store Typst documents in a selected SiYuan notebook, with a notebook picker when creating a document and a default-notebook setting.
+- Remove the filesystem project-folder UI that mixed up “notebook” with an OS folder.
+- Simplify saving back to the block: manual save and auto save write the custom block directly, and report success or failure in the studio footer.
+- Create new Typst documents directly at the root of the selected notebook.
+
 ## 0.5.0
 
 - More settings: compile/save delays, default zoom, line numbers, keep PDF in project.

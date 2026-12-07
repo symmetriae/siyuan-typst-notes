@@ -53,24 +53,18 @@ A local Typst unlocks the full feature set: `@preview/...` packages, system font
 
 The plugin detects it automatically. You can also choose **Local Typst CLI** under **Settings → Compiler engine**, enter the full executable path under **Typst executable** (for example `C:\Users\you\AppData\Local\Microsoft\WinGet\Links\typst.exe`), and press **Detect** to check it.
 
-### Save a Typst project (desktop)
+### Save to a notebook
 
-Local compilation uses a system temporary directory by default and removes it afterwards. To keep a project and use multi-file includes or images:
+A Typst document is a normal SiYuan document stored in the **SiYuan notebook** you choose.
 
-1. Open **Settings → Project location** and choose a folder (or press **Default**).
-2. You can also choose a project folder while creating a Typst document. The studio’s folder button offers **Choose project location / Restore global location** later.
-3. Each Typst block gets a `<document title>-<blockId>/` folder containing `main.typ`.
-3. Put `chapter.typ`, `fig.png` and other files in the same folder, then use them normally:
+- **Settings → Default notebook** sets the notebook used by new Typst documents.
+- **New Typst document** includes a notebook picker; the document is created directly at the root of that notebook.
+- Afterwards you can move, rename or drag it in the SiYuan file tree like any other document.
+- The document contains one Typst block; the source is saved, synced, searched and versioned with the document.
 
-   ```typst
-   #include "chapter.typ"
-   #import "utils.typ": helper
-   #image("fig.png")
-   ```
+> The current model is “one document + one Typst block”. There is no separate on-disk project directory and no multi-file `#include` / `#import` project yet. A local Typst CLI still provides packages and system fonts.
 
-4. A folder button appears in the studio header to open the project directory.
-
-`main.typ` is a mirror of the block source and is overwritten on every save or local compile. **The block remains the source of truth**; editing `main.typ` directly will be replaced next time, while other files in the folder are preserved.
+The studio’s **Save** button and auto save write directly back to the block; the footer shows **Saved / Unsaved / Save failed**.
 
 ## Usage
 
@@ -83,7 +77,7 @@ In any document:
 - or type `/typst` on an empty line and choose **Typst document block**;
 - or search for “Insert Typst block” in the command palette.
 
-The new block contains a short example and the studio opens automatically.
+The new block is empty and the studio opens automatically; no starter template is inserted.
 
 ### Create a Typst document
 
@@ -108,12 +102,11 @@ Click `T` → **Settings** to control:
 
 - **Compiler engine**: Auto (prefer local) / Local Typst CLI / Bundled WebAssembly;
 - **Typst executable**: empty for automatic discovery, or a full path;
-- **Project location**: a global project folder with a native folder picker;
+- **Default notebook**: where new Typst documents are stored;
 - **Local Typst status**: detect and show the version and path;
 - compile while typing and auto save;
 - **auto compile / save delays** in milliseconds;
 - **default preview zoom** and **line numbers**;
-- **keep PDF in project**;
 - editor font size and maximum preview width;
 - clearing the compile cache for the current session;
 - the bundled font summary.
@@ -121,7 +114,7 @@ Click `T` → **Settings** to control:
 ## Limitations
 
 - **A local Typst is desktop-only.** Browsers and mobile use the bundled WebAssembly compiler, which does not support `@preview/...` packages or system fonts.
-- **Project files are managed manually.** With a project folder and the local engine, `#include` / `#import` / images work, but the plugin does not provide a project file tree or asset importer; put files into the folder yourself. Browsers and the bundled WebAssembly engine cannot read them.
+- The current model is **one SiYuan document + one Typst block**; multi-file `#include` / `#import` projects and a separate on-disk project directory are not supported yet.
 - WebAssembly's first load reads about 25.7 MB of wasm and 20 MB of fonts from the local plugin directory, then caches them. The extracted package is about 50 MB because the offline fallback is kept.
 - SiYuan's publish service is not supported (`disabledInPublish: true`).
 - A line consisting of `;;;` cannot appear in the source: it is the boundary marker of a SiYuan custom block. The editor refuses to save such source.
@@ -141,7 +134,7 @@ SiYuan document
 ```
 
 - **Custom block.** Rendering uses SiYuan 3.8.3+ `customBlockRenders`. The source is stored in the block's `data-content`, which is why it participates in search, sync and history.
-- **Local engine.** On desktop the plugin reaches Node through SiYuan's Electron `window.require`, calls `child_process.execFile`, writes the source to a temporary or selected project directory, runs `typst compile --diagnostic-format short --root <project-or-temp> --font-path <plugin fonts> ...`, reads the generated SVG or PDF and parses the short diagnostics. This is where packages, system fonts and relative project files come from.
+- **Local engine.** On desktop the plugin reaches Node through SiYuan's Electron `window.require`, calls `child_process.execFile`, writes the source to a system temporary directory, runs `typst compile --diagnostic-format short --root <temp> --font-path <plugin fonts> ...`, reads the generated SVG or PDF and parses the short diagnostics. This is where packages and system fonts come from.
 - **WASM fallback.** `@jsfi/typst-wasm` (Typst 0.15.1) runs in a separate ES module worker, so editing stays responsive; browsers and machines without Typst use it.
 - **Fonts.** Noto Sans SC VF, Libertinus Serif, New Computer Modern Math and DejaVu Sans Mono ship with the plugin; the local engine also sees system fonts.
 - **Editor.** CodeMirror 6 with a small Typst StreamLanguage for highlighting.
