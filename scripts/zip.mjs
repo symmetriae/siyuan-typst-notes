@@ -19,6 +19,8 @@ async function walk(dir) {
 
 await walk(root);
 const zipped = zipSync(files, {level: 6});
+// SiYuan Bazaar expects the GitHub Release asset to be named package.zip.
+await writeFile("package.zip", zipped);
 await writeFile("siyuan-typst-notes.zip", zipped);
-const size = (await stat("siyuan-typst-notes.zip")).size;
-console.log(`[typst] ${Object.keys(files).length} files -> siyuan-typst-notes.zip (${(size / 1024 / 1024).toFixed(1)} MB)`);
+const size = (await stat("package.zip")).size;
+console.log(`[typst] ${Object.keys(files).length} files -> package.zip (${(size / 1024 / 1024).toFixed(1)} MB)`);

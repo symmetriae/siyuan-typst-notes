@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.9
+
+- Point `plugin.json` at the actual GitHub repository.
+- Produce `package.zip` for the SiYuan marketplace release.
+
 ## 0.6.8
 
 - Remove the Savor smooth-caret suppression. Hiding it made the caret invisible when editing normal text in the same document; the theme caret is left untouched.
