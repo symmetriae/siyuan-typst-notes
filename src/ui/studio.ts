@@ -3,13 +3,14 @@ import type {TypstConfig, TypstDiagnostic} from "../constants";
 import {createTypstEditor, type TypstEditorHandle} from "../editor/editor";
 import {getBlockInfo, getBlockKramdown, updateBlockMarkdown} from "../siyuan/api";
 import {buildCustomBlockMarkdown, parseCustomBlockKramdown, validateSource} from "../siyuan/markdown";
-import {debounce, formatDuration, sanitizeFileName} from "../util";
+import {createSerialQueue, debounce, formatDuration, sanitizeFileName} from "../util";
 import {loadingMarkup, renderDiagnostics, SvgPagesView} from "./render";
 
 export interface StudioHost {
     config: TypstConfig;
     notify: (message: string, type?: "info" | "error") => void;
     isReadonly: () => boolean;
+    onSaved?: (blockId: string, source: string) => void;
 }
 
 export interface StudioHandle {
@@ -36,8 +37,7 @@ export function mountStudio(
     let savedSource = "";
     let title = "Typst";
     let compileToken = 0;
-    let saving = false;
-    let saveQueued = false;
+    const saveQueue = createSerialQueue();
     let zoom = host.config.defaultZoom || 1;
 
     container.classList.add("typst-studio-host");
@@ -190,40 +190,39 @@ export function mountStudio(
         }
     };
 
-    const save = async (): Promise<boolean> => {
-        if (disposed || host.isReadonly() || !editor) {
-            return false;
-        }
-        if (saving) {
-            saveQueued = true;
-            return false;
-        }
-        const value = editor.getValue();
+    const persist = async (value: string): Promise<boolean> => {
         const invalid = validateSource(value);
         if (invalid) {
             setSaveState("无法保存", "error");
             host.notify(invalid, "error");
             return false;
         }
-        saving = true;
         setSaveState("保存中…", "muted");
         try {
             await updateBlockMarkdown(blockId, buildCustomBlockMarkdown(value));
             savedSource = value;
-            setSaveState("已保存", "ok");
+            const dirty = source !== value;
+            setSaveState(dirty ? "未保存" : "已保存", dirty ? "dirty" : "ok");
+            host.onSaved?.(blockId, value);
             return true;
         } catch (error) {
             setSaveState("保存失败", "error");
             host.notify(error instanceof Error ? error.message : String(error), "error");
             return false;
-        } finally {
-            saving = false;
-            if (saveQueued) {
-                saveQueued = false;
-                void save();
-            }
         }
     };
+
+    // Queued saves use the captured source value so a flush can finish after the studio DOM is destroyed.
+    const save = (): Promise<boolean> => saveQueue.run(async () => {
+        if (host.isReadonly()) {
+            return false;
+        }
+        const value = source;
+        if (value === savedSource) {
+            return true;
+        }
+        return persist(value);
+    });
 
     const scheduleCompile = debounce(() => void compile(), host.config.autoCompileDelay || 450);
     const scheduleSave = debounce(() => void save(), host.config.autoSaveDelay || 1200);
@@ -403,7 +402,10 @@ export function mountStudio(
 
     return {
         focus: () => editor?.focus(),
-        flush: () => save(),
+        flush: () => {
+            scheduleSave.cancel();
+            return save();
+        },
         destroy: () => {
             disposed = true;
             scheduleCompile.cancel();

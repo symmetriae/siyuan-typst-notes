@@ -2,6 +2,11 @@ import {CUSTOM_BLOCK_INFO} from "../constants";
 
 const INFO_LINE = `;;;${CUSTOM_BLOCK_INFO}`;
 
+export function isTypstCustomBlockMarkdown(markdown: string): boolean {
+    const firstLine = (markdown || "").split(/\r?\n/, 1)[0];
+    return firstLine === INFO_LINE;
+}
+
 export function buildCustomBlockMarkdown(source: string): string {
     const normalized = source.replace(/\r\n?/g, "\n").replace(/\n+$/g, "");
     return `${INFO_LINE}\n${normalized}\n;;;`;
@@ -43,7 +48,31 @@ export function validateSource(source: string): string | null {
     return null;
 }
 
-export function docPathForTitle(title: string): string {
+export function normalizeDirectoryPath(path: string): string {
+    const normalized = (path || "/").replace(/\\/g, "/").replace(/\/+/g, "/");
+    if (normalized === "/") {
+        return "/";
+    }
+    return normalized.replace(/\/+$/, "") || "/";
+}
+
+export function directoryPathFromDocPath(path: string): string {
+    const normalized = (path || "/").replace(/\\/g, "/");
+    return normalizeDirectoryPath(normalized.replace(/\/[^/]+\.sy$/, ""));
+}
+
+export function directoryPathFromEntryPath(path: string): string {
+    const normalized = (path || "/").replace(/\\/g, "/");
+    return normalizeDirectoryPath(normalized.replace(/\.sy$/, ""));
+}
+
+export function parentIdFromDirectoryPath(path: string): string | null {
+    const normalized = normalizeDirectoryPath(path);
+    return normalized === "/" ? null : normalized.split("/").pop() || null;
+}
+
+export function docPathForTitle(title: string, directory = "/"): string {
     const safe = title.replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim() || "未命名 Typst 文档";
-    return `/${safe}`;
+    const dir = normalizeDirectoryPath(directory);
+    return dir === "/" ? `/${safe}` : `${dir}/${safe}`;
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.10
+
+- Create Typst documents in any notebook subdirectory and persist a default save directory.
+- Fix Typst block lookup so other custom blocks are not opened or counted, and keep document order deterministic.
+- Serialize studio saves and flush pending changes before closing a tab.
+- Refresh the inline block preview after saving from the studio.
+- Add automated core tests for block parsing, directory paths and save ordering.
+
 ## 0.6.9
 
 - Point `plugin.json` at the actual GitHub repository.
@@ -7,15 +15,15 @@
 
 ## 0.6.8
 
-- Remove the Savor smooth-caret suppression. Hiding it made the caret invisible when editing normal text in the same document; the theme caret is left untouched.
+- Remove the experimental Savor smooth-caret suppression because it made the caret invisible when editing normal text in the same document.
 
 ## 0.6.7
 
-- Hide the Savor smooth caret for the whole document whenever it contains a Typst block, not only while the block is selected. The theme re-shows the caret while scrolling or dragging and sizes it to the entire content height.
+- Experimentally hide the Savor smooth caret in documents containing Typst blocks. This did not resolve the issue and was removed in 0.6.8.
 
 ## 0.6.6
 
-- Fix the long vertical line when selecting a Typst block under the Savor theme: the theme’s fixed-position “smooth caret” is now hidden while a Typst block is selected or hovered.
+- Experimentally hide the Savor smooth caret while a Typst block was selected or hovered. This did not resolve the issue.
 - Restore the original inline block border/background/page shadow; the earlier border and height changes were based on a wrong diagnosis.
 
 ## 0.6.5

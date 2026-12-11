@@ -23,6 +23,23 @@ export function debounce<T extends (...args: any[]) => void>(fn: T, wait: number
     return wrapped;
 }
 
+export interface SerialQueue {
+    run<T>(task: () => Promise<T>): Promise<T>;
+    flush: () => Promise<void>;
+}
+
+export function createSerialQueue(): SerialQueue {
+    let tail: Promise<unknown> = Promise.resolve();
+    return {
+        run<T>(task: () => Promise<T>): Promise<T> {
+            const result = tail.then(task, task);
+            tail = result.then(() => undefined, () => undefined);
+            return result;
+        },
+        flush: () => tail.then(() => undefined),
+    };
+}
+
 export function escapeHtml(value: string): string {
     return value
         .replaceAll("&", "&amp;")

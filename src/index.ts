@@ -23,19 +23,21 @@ import {
     type TypstConfig,
 } from "./constants";
 import {getNodeModules} from "./compiler/local";
-import {createBlockRenderer} from "./ui/block";
+import {createBlockRenderer, refreshTypstBlock} from "./ui/block";
+import {DirectoryTree} from "./ui/directory-tree";
 import {mountStudio, type StudioHandle, type StudioHost} from "./ui/studio";
 import {currentNotebookId, editorContext, isReadonly} from "./siyuan/context";
 import {
-    createDocWithMd,
+    createDocByParent,
     getBlockInfo,
-    getFirstCustomBlockId,
+    getFirstTypstCustomBlockId,
+    getTypstCustomBlockIds,
     insertBlockMarkdown,
     querySql,
     setBlockAttrs,
     updateBlockMarkdown,
 } from "./siyuan/api";
-import {buildCustomBlockMarkdown, docPathForTitle} from "./siyuan/markdown";
+import {buildCustomBlockMarkdown, directoryPathFromDocPath, parentIdFromDirectoryPath} from "./siyuan/markdown";
 import {sanitizeFileName} from "./util";
 
 const TYPST_ICON = `<symbol id="iconTypst" viewBox="0 0 32 32">
@@ -66,6 +68,7 @@ export default class TypstPlugin extends Plugin {
             config: this.config,
             notify: (message, type) => this.notify(message, type),
             isReadonly,
+            onSaved: (blockId, source) => refreshTypstBlock(blockId, source),
         };
 
         this.customBlockRenders[CUSTOM_BLOCK_TYPE] = {
@@ -251,11 +254,9 @@ export default class TypstPlugin extends Plugin {
                 title = info.rootTitle;
             }
             if (info?.rootID) {
-                const rows = await querySql<{id: string}>(
-                    `select id from blocks where root_id = '${info.rootID}' and type = 'custom' order by sort, id`,
-                );
-                if (rows.length > 1) {
-                    const index = rows.findIndex((row) => row.id === blockId);
+                const blockIds = await getTypstCustomBlockIds(info.rootID);
+                if (blockIds.length > 1) {
+                    const index = blockIds.indexOf(blockId);
                     if (index >= 0) {
                         title = `${title} · ${index + 1}`;
                     }
@@ -293,7 +294,7 @@ export default class TypstPlugin extends Plugin {
         );
         let blockId = block?.dataset.nodeId;
         if (!blockId) {
-            blockId = await getFirstCustomBlockId(context.docId);
+            blockId = await getFirstTypstCustomBlockId(context.docId);
         }
         if (!blockId) {
             this.notify(this.i18n.noTypstBlock || "当前文档没有 Typst 块。", "error");
@@ -329,10 +330,37 @@ export default class TypstPlugin extends Plugin {
         }
     }
 
-    private showCreateDocDialog(): Promise<{title: string; notebookId: string} | null> {
+    private async currentCreateTarget(): Promise<{notebookId: string; path: string}> {
+        const context = editorContext();
+        if (!context) {
+            return {notebookId: currentNotebookId(), path: "/"};
+        }
+        try {
+            const info = await getBlockInfo(context.docId);
+            if (info) {
+                return {
+                    notebookId: info.box || context.notebookId,
+                    path: directoryPathFromDocPath(info.path),
+                };
+            }
+        } catch {
+            // Fall back to the notebook root when the current document is not indexed yet.
+        }
+        return {notebookId: context.notebookId || currentNotebookId(), path: "/"};
+    }
+
+    private async showCreateDocDialog(): Promise<{title: string; notebookId: string; path: string} | null> {
+        const notebooks = (window.siyuan as unknown as {
+            notebooks?: Array<{id: string; name: string; closed?: boolean}>
+        })?.notebooks || [];
+        const fallback = this.config.defaultNotebook
+            ? {notebookId: this.config.defaultNotebook, path: this.config.defaultPath || "/"}
+            : await this.currentCreateTarget();
+
         return new Promise((resolve) => {
             let settled = false;
-            const finish = (value: {title: string; notebookId: string} | null) => {
+            let directoryTree: DirectoryTree | null = null;
+            const finish = (value: {title: string; notebookId: string; path: string} | null) => {
                 if (settled) {
                     return;
                 }
@@ -348,35 +376,59 @@ export default class TypstPlugin extends Plugin {
                         <input class="b3-text-field fn__block" data-role="title" placeholder="例如：线性代数笔记" value="未命名 Typst 文档">
                     </label>
                     <label class="fn__flex-column" style="gap:8px">
-                        <span style="color:var(--b3-theme-on-surface-light);font-size:12px">${this.i18n.saveToNotebook || "保存到笔记本"}</span>
+                        <span style="color:var(--b3-theme-on-surface-light);font-size:12px">${this.i18n.saveToNotebook || "保存位置"}</span>
                         <select class="b3-select fn__block" data-role="notebook"></select>
-                        <span style="color:var(--b3-theme-on-surface-light);font-size:11px">${this.i18n.saveToNotebookTip || "Typst 文档会作为普通文档保存在所选笔记本中。"}</span>
+                        <div class="typst-directory-tree__host" data-role="directory-tree"></div>
+                        <span style="color:var(--b3-theme-on-surface-light);font-size:11px">${this.i18n.saveToNotebookTip || "选择笔记本内的目录，根目录可直接创建。"}</span>
                     </label>
                 </div>
                 <div class="b3-dialog__action">
                     <button class="b3-button b3-button--cancel" data-role="cancel">${this.i18n.cancel || "取消"}</button>
                     <button class="b3-button b3-button--text" data-role="confirm">${this.i18n.confirm || "创建"}</button>
                 </div>`,
-                destroyCallback: () => finish(null),
+                destroyCallback: () => {
+                    directoryTree?.destroy();
+                    finish(null);
+                },
             });
             const input = dialog.element.querySelector<HTMLInputElement>('[data-role="title"]')!;
             const notebookSelect = dialog.element.querySelector<HTMLSelectElement>('[data-role="notebook"]')!;
-            const notebooks = (window.siyuan as unknown as {
-                notebooks?: Array<{id: string; name: string; closed?: boolean}>
-            })?.notebooks || [];
-            notebooks.filter((notebook) => !notebook.closed).forEach((notebook) => {
+            const treeHost = dialog.element.querySelector<HTMLElement>('[data-role="directory-tree"]')!;
+            const openNotebooks = notebooks.filter((notebook) => !notebook.closed);
+            openNotebooks.forEach((notebook) => {
                 const option = document.createElement("option");
                 option.value = notebook.id;
                 option.textContent = notebook.name;
                 notebookSelect.append(option);
             });
-            const preferred = this.config.defaultNotebook || currentNotebookId();
-            if (preferred && notebooks.some((notebook) => notebook.id === preferred && !notebook.closed)) {
-                notebookSelect.value = preferred;
+            if (fallback.notebookId && openNotebooks.some((notebook) => notebook.id === fallback.notebookId)) {
+                notebookSelect.value = fallback.notebookId;
+            } else if (!notebookSelect.value && openNotebooks[0]) {
+                notebookSelect.value = openNotebooks[0].id;
             }
+
+            let selectedPath = fallback.path || "/";
+            directoryTree = new DirectoryTree({
+                notebookId: notebookSelect.value,
+                selectedPath,
+                labels: {
+                    root: this.i18n.rootDirectory || "根目录",
+                    loading: this.i18n.loadingDirectory || "正在加载目录…",
+                    empty: this.i18n.emptyDirectory || "当前目录下没有子目录。",
+                },
+                onChange: (path) => {
+                    selectedPath = path;
+                },
+            });
+            treeHost.append(directoryTree.element);
+            notebookSelect.addEventListener("change", () => {
+                selectedPath = "/";
+                void directoryTree?.setNotebook(notebookSelect.value, "/");
+            });
+
             const confirm = () => {
                 const value = input.value.trim() || "未命名 Typst 文档";
-                finish({title: value, notebookId: notebookSelect.value});
+                finish({title: value, notebookId: notebookSelect.value, path: selectedPath});
                 dialog.destroy();
             };
             dialog.element.querySelector('[data-role="cancel"]')?.addEventListener("click", () => {
@@ -412,7 +464,12 @@ export default class TypstPlugin extends Plugin {
         }
         try {
             const markdown = buildCustomBlockMarkdown("");
-            const docId = await createDocWithMd(options.notebookId, docPathForTitle(options.title), markdown);
+            const docId = await createDocByParent({
+                notebook: options.notebookId,
+                parentID: parentIdFromDirectoryPath(options.path),
+                title: options.title,
+                markdown,
+            });
             await setBlockAttrs(docId, {
                 "custom-typst-doc": "1",
                 "custom-typst-version": "1",
@@ -433,7 +490,7 @@ export default class TypstPlugin extends Plugin {
         // A freshly created document is indexed asynchronously. Poll long enough for the
         // database index to catch up, then fall back to letting the user press "编辑".
         for (let attempt = 0; attempt < 40; attempt++) {
-            const blockId = await getFirstCustomBlockId(docId);
+            const blockId = await getFirstTypstCustomBlockId(docId);
             if (blockId) {
                 return blockId;
             }
@@ -515,6 +572,8 @@ export default class TypstPlugin extends Plugin {
         let defaultZoom!: HTMLInputElement;
         let showLineNumbers!: HTMLInputElement;
         let defaultNotebookSelect!: HTMLSelectElement;
+        let defaultPath = "/";
+        let defaultDirectoryTree: DirectoryTree | null = null;
         let fontSize!: HTMLInputElement;
         let previewWidth!: HTMLInputElement;
         let engineSelect!: HTMLSelectElement;
@@ -550,6 +609,7 @@ export default class TypstPlugin extends Plugin {
                     engine: engineSelect.value as TypstConfig["engine"],
                     typstPath: typstPathInput.value.trim(),
                     defaultNotebook: defaultNotebookSelect.value,
+                    defaultPath,
                 });
                 typstCompiler.configure({
                     engine: this.config.engine,
@@ -593,11 +653,15 @@ export default class TypstPlugin extends Plugin {
             },
         });
         this.setting.addItem({
-            title: this.i18n.settingDefaultNotebook || "默认笔记本",
-            description: this.i18n.settingDefaultNotebookTip || "新建 Typst 文档时默认保存到这个笔记本；创建时仍可更改。",
+            title: this.i18n.settingDefaultNotebook || "默认保存目录",
+            description: this.i18n.settingDefaultNotebookTip || "选择默认笔记本和内部目录；留空时使用当前笔记本。",
             createActionElement: () => {
+                defaultDirectoryTree?.destroy();
+                defaultPath = this.config.defaultPath || "/";
+                const wrapper = document.createElement("div");
+                wrapper.className = "typst-directory-setting";
                 defaultNotebookSelect = document.createElement("select");
-                defaultNotebookSelect.className = "b3-select fn__size200";
+                defaultNotebookSelect.className = "b3-select fn__block";
                 const current = document.createElement("option");
                 current.value = "";
                 current.textContent = this.i18n.currentNotebook || "当前笔记本";
@@ -612,7 +676,29 @@ export default class TypstPlugin extends Plugin {
                     defaultNotebookSelect.append(option);
                 });
                 defaultNotebookSelect.value = this.config.defaultNotebook || "";
-                return defaultNotebookSelect;
+                const treeHost = document.createElement("div");
+                treeHost.className = "typst-directory-tree__host";
+                treeHost.hidden = !defaultNotebookSelect.value;
+                defaultNotebookSelect.addEventListener("change", () => {
+                    defaultPath = "/";
+                    treeHost.hidden = !defaultNotebookSelect.value;
+                    void defaultDirectoryTree?.setNotebook(defaultNotebookSelect.value, "/");
+                });
+                defaultDirectoryTree = new DirectoryTree({
+                    notebookId: defaultNotebookSelect.value,
+                    selectedPath: defaultPath,
+                    labels: {
+                        root: this.i18n.rootDirectory || "根目录",
+                        loading: this.i18n.loadingDirectory || "正在加载目录…",
+                        empty: this.i18n.emptyDirectory || "当前目录下没有子目录。",
+                    },
+                    onChange: (path) => {
+                        defaultPath = path;
+                    },
+                });
+                treeHost.append(defaultDirectoryTree.element);
+                wrapper.append(defaultNotebookSelect, treeHost);
+                return wrapper;
             },
         });
         this.setting.addItem({

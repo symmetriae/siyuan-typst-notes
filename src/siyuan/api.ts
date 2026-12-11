@@ -1,3 +1,5 @@
+import {isTypstCustomBlockMarkdown} from "./markdown";
+
 export interface KernelResponse<T> {
     code: number;
     msg: string;
@@ -45,6 +47,13 @@ export interface BlockInfo {
     path: string;
 }
 
+export interface DocDirectoryEntry {
+    id: string;
+    name: string;
+    path: string;
+    subFileCount: number;
+}
+
 export async function getBlockKramdown(id: string): Promise<string> {
     const data = await post<{id: string; kramdown: string}>("/api/block/getBlockKramdown", {id});
     return data?.kramdown || "";
@@ -76,6 +85,46 @@ export async function insertBlockMarkdown(options: {
     return transaction?.doOperations?.find((item) => item?.id)?.id;
 }
 
+export async function listDocDirectory(notebook: string, path: string): Promise<DocDirectoryEntry[]> {
+    const data = await post<{files: Array<Omit<DocDirectoryEntry, "subFileCount"> & {subFileCount?: number} | null> | null}>(
+        "/api/filetree/listDocsByPath",
+        {notebook, path},
+    );
+    return (data.files || [])
+        .filter((entry): entry is Omit<DocDirectoryEntry, "subFileCount"> & {subFileCount?: number} => Boolean(entry))
+        .map((entry) => ({
+            id: entry.id,
+            name: entry.name || entry.id,
+            path: entry.path,
+            subFileCount: entry.subFileCount || 0,
+        }));
+}
+
+function createDocId(): string {
+    const now = new Date();
+    const pad = (value: number) => String(value).padStart(2, "0");
+    const timestamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    const suffix = Math.random().toString(36).slice(2, 9).padEnd(7, "0");
+    return `${timestamp}-${suffix}`;
+}
+
+export async function createDocByParent(options: {
+    notebook: string;
+    parentID: string | null;
+    title: string;
+    markdown: string;
+}): Promise<string> {
+    const id = createDocId();
+    const data = await post<{id: string}>("/api/filetree/createDocByParent", {
+        id,
+        notebook: options.notebook,
+        parentID: options.parentID,
+        title: {format: "plain", text: options.title},
+        markdown: options.markdown,
+    });
+    return data.id;
+}
+
 export async function createDocWithMd(notebook: string, path: string, markdown: string): Promise<string> {
     return post<string>("/api/filetree/createDocWithMd", {notebook, path, markdown});
 }
@@ -96,7 +145,22 @@ export async function querySql<T = Record<string, unknown>>(stmt: string): Promi
     return post<T[]>("/api/query/sql", {stmt});
 }
 
-export async function getFirstCustomBlockId(rootId: string): Promise<string | undefined> {
-    const rows = await querySql<{id: string}>(`select id from blocks where root_id = '${rootId}' and type = 'custom' limit 1`);
-    return rows[0]?.id;
+function sqlString(value: string): string {
+    return `'${value.replaceAll("'", "''")}'`;
+}
+
+export async function getTypstCustomBlockIds(rootId: string): Promise<string[]> {
+    if (!rootId) {
+        return [];
+    }
+    const rows = await querySql<{id: string; markdown: string}>(
+        `select id, markdown from blocks where root_id = ${sqlString(rootId)} and type = 'custom' order by sort, id`,
+    );
+    return rows
+        .filter((row) => isTypstCustomBlockMarkdown(row.markdown))
+        .map((row) => row.id);
+}
+
+export async function getFirstTypstCustomBlockId(rootId: string): Promise<string | undefined> {
+    return (await getTypstCustomBlockIds(rootId))[0];
 }

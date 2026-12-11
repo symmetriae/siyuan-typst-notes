@@ -62,6 +62,8 @@ export interface TypstConfig {
     projectRoot: string;
     /** Notebook used by "New Typst document"; empty means the current notebook. */
     defaultNotebook: string;
+    /** Directory inside the default notebook; ignored when defaultNotebook is empty. */
+    defaultPath: string;
     autoCompileDelay: number;
     autoSaveDelay: number;
     defaultZoom: number;
@@ -79,6 +81,7 @@ export const DEFAULT_CONFIG: TypstConfig = {
     typstPath: "",
     projectRoot: "",
     defaultNotebook: "",
+    defaultPath: "/",
     autoCompileDelay: 450,
     autoSaveDelay: 1200,
     defaultZoom: 1,

@@ -1,4 +1,116 @@
 /* ---------- Shared ---------- */
+.typst-directory-tree__host {
+    width: 100%;
+    min-width: 0;
+}
+
+.typst-directory-setting {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(420px, 60vw);
+}
+
+.typst-directory-setting .typst-directory-tree {
+    max-height: 180px;
+}
+
+.typst-directory-tree {
+    width: 100%;
+    min-width: 0;
+    max-height: 220px;
+    overflow: auto;
+    padding: 4px;
+    border: 1px solid var(--b3-border-color);
+    border-radius: 6px;
+    background: var(--b3-theme-background);
+}
+
+.typst-directory-tree__status {
+    padding: 4px 6px;
+    color: var(--b3-theme-on-surface-light);
+    font-size: 12px;
+}
+
+.typst-directory-tree__status[data-kind="error"] {
+    color: var(--b3-theme-error);
+}
+
+.typst-directory-tree__list,
+.typst-directory-tree__children {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.typst-directory-tree__children {
+    padding-left: 16px;
+}
+
+.typst-directory-tree__row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 26px;
+    padding: 2px 4px;
+    border-radius: 4px;
+    cursor: pointer;
+    color: var(--b3-theme-on-background);
+}
+
+.typst-directory-tree__row:hover {
+    background: var(--b3-theme-surface-lighter);
+}
+
+.typst-directory-tree__row--selected,
+.typst-directory-tree__row--selected:hover {
+    background: var(--b3-theme-primary-lightest, rgba(53, 120, 229, .18));
+    color: var(--b3-theme-primary);
+}
+
+.typst-directory-tree__row--loading {
+    opacity: .65;
+}
+
+.typst-directory-tree__expander {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 18px;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: none;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--b3-theme-on-surface-light);
+    cursor: pointer;
+}
+
+.typst-directory-tree__expander:hover {
+    background: var(--b3-theme-surface);
+    color: var(--b3-theme-primary);
+}
+
+.typst-directory-tree__spacer {
+    flex: 0 0 18px;
+    width: 18px;
+}
+
+.typst-directory-tree__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+}
+
+.typst-directory-tree__empty {
+    padding: 8px 6px;
+    color: var(--b3-theme-on-surface-light);
+    font-size: 12px;
+}
+
 .typst-project-root {
     display: flex;
     align-items: center;

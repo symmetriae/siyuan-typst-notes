@@ -2,6 +2,8 @@
 
 Write and typeset notes with [Typst](https://typst.app) inside SiYuan. The source lives in a SiYuan custom block. On desktop the plugin prefers a locally installed Typst CLI, which brings packages, system fonts and the real CLI behaviour; without it, the bundled WebAssembly compiler takes over. Results render in place as real multi-page pages, and a full-screen studio provides a source editor, live preview and PDF export for longer sessions.
 
+> Current version: 0.6.10. See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
 ![The Typst studio](screenshots/studio.png)
 
 ## Features
@@ -10,6 +12,7 @@ Write and typeset notes with [Typst](https://typst.app) inside SiYuan. The sourc
 - **Local Typst first on desktop.** The plugin finds the `typst` executable and uses the full CLI: `@preview` packages, system fonts and your installed Typst version. If it is missing, the bundled WebAssembly compiler takes over; browsers always use WebAssembly.
 - **The source stays in SiYuan.** A block's Typst source is its content, so it is part of full-text search, sync, history and export rather than a private plugin database.
 - **Whole-document mode.** Create a Typst document in one step and organize it in the document tree like any other note. Opening the document shows the typeset result; press **Edit** to open the studio.
+- **Flexible save location.** Create documents in any notebook subdirectory and configure a default save directory.
 - **Studio.** CodeMirror 6 source editor, live SVG preview, auto save, draggable split, zoom, and diagnostics that jump to the offending line. `Ctrl/⌘ + S` saves immediately.
 - **PDF export.** Either the local Typst or the bundled compiler produces a PDF containing Chinese text, maths and code; the browser or desktop app downloads it.
 - **Offline fallback.** Without a local Typst, the bundled compiler and fonts work with no CDN or network. A local Typst is installed by you and needs network access for the first `@preview` package download.
@@ -57,8 +60,8 @@ The plugin detects it automatically. You can also choose **Local Typst CLI** und
 
 A Typst document is a normal SiYuan document stored in the **SiYuan notebook** you choose.
 
-- **Settings → Default notebook** sets the notebook used by new Typst documents.
-- **New Typst document** includes a notebook picker; the document is created directly at the root of that notebook.
+- **Settings → Default save directory** sets the default notebook and directory used by new Typst documents.
+- **New Typst document** includes a notebook and directory picker; the document can be created at the root or in any subdirectory.
 - Afterwards you can move, rename or drag it in the SiYuan file tree like any other document.
 - The document contains one Typst block; the source is saved, synced, searched and versioned with the document.
 
@@ -81,7 +84,7 @@ The new block is empty and the studio opens automatically; no starter template i
 
 ### Create a Typst document
 
-Click `T` → **New Typst document**, then enter a title. The plugin creates a document under `/Typst/` in the current notebook. The document contains a single Typst block, and the studio opens after creation.
+Click `T` → **New Typst document**, then enter a title and choose a save directory. The plugin creates the document at the root or in a subdirectory of the selected notebook. The document contains a single Typst block, and the studio opens after creation.
 
 ### Work in the studio
 
@@ -102,7 +105,7 @@ Click `T` → **Settings** to control:
 
 - **Compiler engine**: Auto (prefer local) / Local Typst CLI / Bundled WebAssembly;
 - **Typst executable**: empty for automatic discovery, or a full path;
-- **Default notebook**: where new Typst documents are stored;
+- **Default save directory**: the notebook and internal directory used for new Typst documents;
 - **Local Typst status**: detect and show the version and path;
 - compile while typing and auto save;
 - **auto compile / save delays** in milliseconds;
@@ -144,6 +147,7 @@ SiYuan document
 ```bash
 npm install
 npm run check          # TypeScript type check
+npm test               # core automated tests
 npm run sync-assets    # copy wasm / fonts / manifest into public/
 npm run build          # production build and zip
 npm run test:worker    # run the real typst-worker.js under Node

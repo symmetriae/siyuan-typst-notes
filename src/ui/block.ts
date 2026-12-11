@@ -20,9 +20,9 @@ export interface CustomBlockRenderOptions {
 interface BlockView {
     element: HTMLElement;
     blockId: string;
-    source: string;
     cleanup: () => void;
     recompile: () => void;
+    updateSource: (source: string) => void;
 }
 
 const views = new Map<string, BlockView>();
@@ -31,12 +31,16 @@ function icon(name: string): string {
     return `<svg class="typst-icon" aria-hidden="true"><use xlink:href="#${name}"></use></svg>`;
 }
 
+function normalizeSource(value: string): string {
+    return value.replace(/\r\n?/g, "\n").replace(/\n+$/g, "");
+}
+
 export function createBlockRenderer(host: BlockRendererHost) {
     return function renderTypstBlock(options: CustomBlockRenderOptions): () => void {
         const {element, content} = options;
         const blockElement = element.closest<HTMLElement>("[data-node-id]");
         const blockId = blockElement?.dataset.nodeId || "";
-        const source = content.replace(/\n$/, "");
+        let source = normalizeSource(content);
 
         let disposed = false;
         let pages: SvgPagesView | null = null;
@@ -105,8 +109,9 @@ export function createBlockRenderer(host: BlockRendererHost) {
 
         const compile = async () => {
             const token = ++requestToken;
+            const compileSource = source;
             status.classList.remove("typst-block__status--error");
-            if (!source.trim()) {
+            if (!compileSource.trim()) {
                 pages?.destroy();
                 pages = null;
                 diagnosticsElement.hidden = true;
@@ -130,7 +135,7 @@ export function createBlockRenderer(host: BlockRendererHost) {
                 const context: {title: string; projectDir?: string} = blockId
                     ? await host.projectContext(blockId).catch(() => ({title: "Typst"}))
                     : {title: "Typst"};
-                const result = await typstCompiler.compileSvg(source, {
+                const result = await typstCompiler.compileSvg(compileSource, {
                     blockId,
                     title: context.title,
                     projectDir: context.projectDir,
@@ -180,6 +185,9 @@ export function createBlockRenderer(host: BlockRendererHost) {
         void compile();
 
         const cleanup = () => {
+            if (disposed) {
+                return;
+            }
             disposed = true;
             requestToken += 1;
             pages?.destroy();
@@ -187,8 +195,16 @@ export function createBlockRenderer(host: BlockRendererHost) {
             element.classList.remove("typst-block__mount");
             root.remove();
         };
+        const updateSource = (nextSource: string) => {
+            const normalized = normalizeSource(nextSource);
+            if (normalized === source) {
+                return;
+            }
+            source = normalized;
+            void compile();
+        };
         if (blockId) {
-            views.set(blockId, {element: root, blockId, source, cleanup, recompile: () => void compile()});
+            views.set(blockId, {element: root, blockId, cleanup, recompile: () => void compile(), updateSource});
         }
         return () => {
             if (blockId && views.get(blockId)?.cleanup === cleanup) {
@@ -199,8 +215,16 @@ export function createBlockRenderer(host: BlockRendererHost) {
     };
 }
 
-export function refreshTypstBlock(blockId: string) {
-    views.get(blockId)?.recompile();
+export function refreshTypstBlock(blockId: string, source?: string) {
+    const view = views.get(blockId);
+    if (!view) {
+        return;
+    }
+    if (source === undefined) {
+        view.recompile();
+    } else {
+        view.updateSource(source);
+    }
 }
 
 export function hasTypstBlockView(blockId: string): boolean {
