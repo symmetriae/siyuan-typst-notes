@@ -2,7 +2,7 @@
 
 在思源笔记里用 [Typst](https://typst.app) 书写和排版。Typst 源码保存在思源的自定义块中：桌面端优先调用本地安装的 Typst CLI，获得完整的包、字体与 CLI 行为；未安装时自动回退到随插件打包的 WebAssembly 编译器。可选的 TinyMist 语言服务还在工作台中提供诊断、补全、Hover 文档、签名提示和语义高亮。排版结果原地显示为多页版面，需要长时间写作时可以在全屏工作台里编辑、实时预览并导出 PDF。
 
-> 当前版本：0.7.0。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+> 当前版本：0.7.1。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ![Typst 工作台](screenshots/studio.png)
 

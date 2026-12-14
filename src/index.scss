@@ -712,48 +712,6 @@ body.typst-studio--resizing {
     font-family: var(--b3-font-family-code, monospace);
 }
 
-.typst-lsp-token--keyword,
-.typst-lsp-token--operator {
-    color: var(--b3-theme-error);
-}
-
-.typst-lsp-token--function,
-.typst-lsp-token--method,
-.typst-lsp-token--macro {
-    color: var(--b3-theme-secondary);
-}
-
-.typst-lsp-token--string,
-.typst-lsp-token--literal,
-.typst-lsp-token--boolean {
-    color: var(--b3-theme-success);
-}
-
-.typst-lsp-token--number,
-.typst-lsp-token--enumMember,
-.typst-lsp-token--constant {
-    color: var(--b3-theme-warning);
-}
-
-.typst-lsp-token--comment {
-    color: var(--b3-theme-on-surface-light);
-    font-style: italic;
-}
-
-.typst-lsp-token--type,
-.typst-lsp-token--class,
-.typst-lsp-token--struct,
-.typst-lsp-token--interface,
-.typst-lsp-token--enum,
-.typst-lsp-token--typeParameter {
-    color: var(--b3-theme-primary);
-}
-
-.typst-lsp-token--deprecated {
-    text-decoration: line-through;
-    opacity: .7;
-}
-
 @media (max-width: 820px) {
     .typst-studio__body {
         flex-direction: column;

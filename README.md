@@ -2,7 +2,7 @@
 
 Write and typeset notes with [Typst](https://typst.app) inside SiYuan. The source lives in a SiYuan custom block. On desktop the plugin prefers a locally installed Typst CLI, which brings packages, system fonts and the real CLI behaviour; without it, the bundled WebAssembly compiler takes over. An optional TinyMist language server adds diagnostics, completion, hover documentation, signature help and semantic highlighting in the studio. Results render in place as real multi-page pages, and a full-screen studio provides a source editor, live preview and PDF export for longer sessions.
 
-> Current version: 0.7.0. See [CHANGELOG.md](CHANGELOG.md) for release notes.
+> Current version: 0.7.1. See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ![The Typst studio](screenshots/studio.png)
 

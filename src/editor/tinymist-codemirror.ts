@@ -5,9 +5,10 @@ import {
     type CompletionSource,
 } from "@codemirror/autocomplete";
 import {lintGutter, linter, setDiagnosticsEffect, type Diagnostic} from "@codemirror/lint";
-import {StateEffect, StateField, type Extension, type Range, type Text} from "@codemirror/state";
-import {activateHover, Decoration, EditorView, hoverTooltip, type DecorationSet, type Tooltip} from "@codemirror/view";
+import type {Extension, Text} from "@codemirror/state";
+import {activateHover, EditorView, hoverTooltip, type Tooltip} from "@codemirror/view";
 import {markupText, type LspCompletionItem, type LspDiagnostic, type LspPosition} from "./lsp";
+import {createSemanticHighlighter, type SemanticHighlighter} from "./semantic-highlights";
 import {tinymistManager, type TinyMistStatus} from "./tinymist";
 
 export interface TinymistEditorExtensionOptions {
@@ -137,22 +138,7 @@ export function createTinymistEditorExtension(options: TinymistEditorExtensionOp
     let semanticRequest = 0;
     const cleanup: Array<() => void> = [];
 
-    const semanticTokensEffect = StateEffect.define<DecorationSet>();
-    const semanticTokensField = StateField.define<DecorationSet>({
-        create: () => Decoration.none,
-        update(decorations, transaction) {
-            if (transaction.docChanged) {
-                decorations = Decoration.none;
-            }
-            for (const effect of transaction.effects) {
-                if (effect.is(semanticTokensEffect)) {
-                    decorations = effect.value;
-                }
-            }
-            return decorations;
-        },
-        provide: (field) => EditorView.decorations.from(field),
-    });
+    let semanticHighlighter: SemanticHighlighter | null = null;
 
     const scheduleSemanticTokens = () => {
         if (!view || destroyed) {
@@ -168,34 +154,7 @@ export function createTinymistEditorExtension(options: TinymistEditorExtensionOp
                 if (!view || destroyed || request !== semanticRequest) {
                     return;
                 }
-                const doc = view.state.doc;
-                const ranges: Range<Decoration>[] = [];
-                for (const token of tokens) {
-                    const line = doc.line(Math.max(1, Math.min(doc.lines, token.line + 1)));
-                    const from = Math.min(line.to, line.from + token.start);
-                    const to = Math.min(line.to, from + token.length);
-                    if (to <= from) {
-                        continue;
-                    }
-                    const tokenClass = token.type.replace(/[^a-zA-Z0-9_-]/g, "-");
-                    const modifierClass = token.modifiers
-                        .map((modifier) => `typst-lsp-token--${modifier.replace(/[^a-zA-Z0-9_-]/g, "-")}`)
-                        .join(" ");
-                    ranges.push(Decoration.mark({
-                        class: `typst-lsp-token typst-lsp-token--${tokenClass}${modifierClass ? ` ${modifierClass}` : ""}`,
-                    }).range(from, to));
-                }
-                ranges.sort((left, right) => left.from - right.from);
-                const nonOverlapping: Range<Decoration>[] = [];
-                let previousTo = -1;
-                for (const range of ranges) {
-                    if (range.from < previousTo) {
-                        continue;
-                    }
-                    nonOverlapping.push(range);
-                    previousTo = range.to;
-                }
-                view.dispatch({effects: semanticTokensEffect.of(Decoration.set(nonOverlapping, true))});
+                semanticHighlighter?.update(tokens);
             }).catch(() => {
                 // Semantic highlighting is supplementary; syntax highlighting remains active.
             });
@@ -262,6 +221,7 @@ export function createTinymistEditorExtension(options: TinymistEditorExtensionOp
                 });
             });
         }
+        semanticHighlighter?.clear();
         scheduleSemanticTokens();
         const pos = update.state.selection.main.head;
         const previous = update.state.doc.sliceString(Math.max(0, pos - 1), pos);
@@ -276,7 +236,6 @@ export function createTinymistEditorExtension(options: TinymistEditorExtensionOp
         autocompletion({override: [completionSource], activateOnTyping: true}),
         linter(null),
         lintGutter(),
-        semanticTokensField,
         hover,
         updateListener,
     ];
@@ -285,6 +244,7 @@ export function createTinymistEditorExtension(options: TinymistEditorExtensionOp
         extension,
         connect(editor) {
             view = editor;
+            semanticHighlighter = createSemanticHighlighter(editor);
             cleanup.push(tinymistManager.onStatus((status) => options.onStatus?.(status)));
             cleanup.push(tinymistManager.onDiagnostics(options.blockId, (diagnostics) => {
                 if (!view || destroyed) {
@@ -329,6 +289,8 @@ export function createTinymistEditorExtension(options: TinymistEditorExtensionOp
                     window.clearTimeout(semanticTimer);
                     cleanup.forEach((dispose) => dispose());
                     cleanup.length = 0;
+                    semanticHighlighter?.destroy();
+                    semanticHighlighter = null;
                     void tinymistManager.closeDocument(options.blockId);
                     view = null;
                 },

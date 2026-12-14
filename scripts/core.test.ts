@@ -13,6 +13,7 @@ import {
     validateSource,
 } from "../src/siyuan/markdown";
 import {decodeSemanticTokens, encodeLspMessage, LspMessageParser, markupText} from "../src/editor/lsp";
+import {semanticTokenCss, semanticTokenKey} from "../src/editor/semantic-highlights";
 import {createSerialQueue} from "../src/util";
 
 test("LSP frames survive split UTF-8 chunks", () => {
@@ -50,6 +51,21 @@ test("semantic tokens decode relative positions and modifiers", () => {
 test("markup content is converted to plain documentation text", () => {
     assert.equal(markupText({kind: "markdown", value: "**Typst**"}), "**Typst**");
     assert.equal(markupText(["one", {kind: "plaintext", value: "two"}]), "one\n\ntwo");
+});
+
+test("semantic highlight keys are stable and modifier order independent", () => {
+    assert.equal(
+        semanticTokenKey("function", ["declaration", "definition"]),
+        semanticTokenKey("function", ["definition", "declaration"]),
+    );
+    assert.equal(semanticTokenKey("type/name", ["read-only"]), "type-name--read-only");
+});
+
+test("semantic highlight styles cover token types and modifiers", () => {
+    assert.match(semanticTokenCss("keyword", []), /color:var\(--b3-theme-error\)/);
+    assert.match(semanticTokenCss("comment", []), /font-style:italic/);
+    assert.match(semanticTokenCss("error", []), /text-decoration:underline wavy/);
+    assert.match(semanticTokenCss("text", ["deprecated"]), /text-decoration:line-through/);
 });
 
 test("custom block markdown round-trips Typst source", () => {

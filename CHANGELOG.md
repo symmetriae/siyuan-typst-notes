@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1
+
+- Fix TinyMist semantic highlighting moving the visible caret to an earlier identical inline formula while typing.
+
 ## 0.7.0
 
 - Add optional TinyMist language-service integration on desktop.
