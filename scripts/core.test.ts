@@ -12,7 +12,45 @@ import {
     parseCustomBlockKramdown,
     validateSource,
 } from "../src/siyuan/markdown";
+import {decodeSemanticTokens, encodeLspMessage, LspMessageParser, markupText} from "../src/editor/lsp";
 import {createSerialQueue} from "../src/util";
+
+test("LSP frames survive split UTF-8 chunks", () => {
+    const parser = new LspMessageParser();
+    const frame = encodeLspMessage({jsonrpc: "2.0", id: 1, result: {message: "中文"}});
+    const split = frame.length - 2;
+    assert.deepEqual(parser.push(frame.subarray(0, split)), []);
+    assert.deepEqual(parser.push(frame.subarray(split)), [
+        {jsonrpc: "2.0", id: 1, result: {message: "中文"}},
+    ]);
+});
+
+test("LSP parser reads multiple frames from one chunk", () => {
+    const parser = new LspMessageParser();
+    const first = encodeLspMessage({jsonrpc: "2.0", id: 1, result: null});
+    const second = encodeLspMessage({jsonrpc: "2.0", id: 2, result: {ok: true}});
+    const messages = parser.push(new Uint8Array([...first, ...second]));
+    assert.equal(messages.length, 2);
+    assert.equal(messages[0].id, 1);
+    assert.equal(messages[1].id, 2);
+});
+
+test("semantic tokens decode relative positions and modifiers", () => {
+    const tokens = decodeSemanticTokens(
+        [0, 0, 3, 1, 1, 1, 2, 3, 0, 3],
+        ["keyword", "function"],
+        ["declaration", "definition"],
+    );
+    assert.deepEqual(tokens, [
+        {line: 0, start: 0, length: 3, type: "function", modifiers: ["declaration"]},
+        {line: 1, start: 2, length: 3, type: "keyword", modifiers: ["declaration", "definition"]},
+    ]);
+});
+
+test("markup content is converted to plain documentation text", () => {
+    assert.equal(markupText({kind: "markdown", value: "**Typst**"}), "**Typst**");
+    assert.equal(markupText(["one", {kind: "plaintext", value: "two"}]), "one\n\ntwo");
+});
 
 test("custom block markdown round-trips Typst source", () => {
     const source = "= 标题\n\n中文 *粗体* 与 $a^2 + b^2 = c^2$。";

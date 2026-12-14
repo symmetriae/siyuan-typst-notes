@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+
+- Add optional TinyMist language-service integration on desktop.
+- Provide semantic highlighting, inline diagnostics, completion, hover documentation and signature help in the studio.
+- Add TinyMist enable, executable-path, detection and status settings; one persistent `tinymist lsp` process is shared by open studio documents.
+- Keep the built-in Typst syntax highlighter when TinyMist is unavailable or disabled.
+- Add LSP protocol tests and an optional real TinyMist smoke test (`npm run test:tinymist`).
+
 ## 0.6.10
 
 - Create Typst documents in any notebook subdirectory and persist a default save directory.

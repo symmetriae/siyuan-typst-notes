@@ -11,12 +11,14 @@ type ChildProcessModule = typeof import("node:child_process");
 type FsModule = typeof import("node:fs");
 type OsModule = typeof import("node:os");
 type PathModule = typeof import("node:path");
+type UrlModule = typeof import("node:url");
 
 export interface NodeModules {
     childProcess: ChildProcessModule;
     fs: FsModule;
     os: OsModule;
     path: PathModule;
+    url: UrlModule;
 }
 
 interface LocalCompilerOptions {
@@ -52,10 +54,11 @@ export function getNodeModules(): NodeModules | null {
         const fs = request("fs") as FsModule;
         const os = request("os") as OsModule;
         const path = request("path") as PathModule;
-        if (typeof childProcess?.execFile !== "function" || typeof fs?.mkdtempSync !== "function") {
+        const url = request("url") as UrlModule;
+        if (typeof childProcess?.execFile !== "function" || typeof fs?.mkdtempSync !== "function" || typeof url?.pathToFileURL !== "function") {
             return null;
         }
-        return {childProcess, fs, os, path};
+        return {childProcess, fs, os, path, url};
     } catch {
         return null;
     }

@@ -1,8 +1,8 @@
 # Typst Notes · a Typst plugin for SiYuan
 
-Write and typeset notes with [Typst](https://typst.app) inside SiYuan. The source lives in a SiYuan custom block. On desktop the plugin prefers a locally installed Typst CLI, which brings packages, system fonts and the real CLI behaviour; without it, the bundled WebAssembly compiler takes over. Results render in place as real multi-page pages, and a full-screen studio provides a source editor, live preview and PDF export for longer sessions.
+Write and typeset notes with [Typst](https://typst.app) inside SiYuan. The source lives in a SiYuan custom block. On desktop the plugin prefers a locally installed Typst CLI, which brings packages, system fonts and the real CLI behaviour; without it, the bundled WebAssembly compiler takes over. An optional TinyMist language server adds diagnostics, completion, hover documentation, signature help and semantic highlighting in the studio. Results render in place as real multi-page pages, and a full-screen studio provides a source editor, live preview and PDF export for longer sessions.
 
-> Current version: 0.6.10. See [CHANGELOG.md](CHANGELOG.md) for release notes.
+> Current version: 0.7.0. See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ![The Typst studio](screenshots/studio.png)
 
@@ -14,6 +14,7 @@ Write and typeset notes with [Typst](https://typst.app) inside SiYuan. The sourc
 - **Whole-document mode.** Create a Typst document in one step and organize it in the document tree like any other note. Opening the document shows the typeset result; press **Edit** to open the studio.
 - **Flexible save location.** Create documents in any notebook subdirectory and configure a default save directory.
 - **Studio.** CodeMirror 6 source editor, live SVG preview, auto save, draggable split, zoom, and diagnostics that jump to the offending line. `Ctrl/⌘ + S` saves immediately.
+- **TinyMist intelligence.** On desktop, an optional TinyMist LSP process provides semantic highlighting, inline diagnostics, completion, hover documentation and signature help. Without TinyMist, the built-in Typst syntax highlighter remains active.
 - **PDF export.** Either the local Typst or the bundled compiler produces a PDF containing Chinese text, maths and code; the browser or desktop app downloads it.
 - **Offline fallback.** Without a local Typst, the bundled compiler and fonts work with no CDN or network. A local Typst is installed by you and needs network access for the first `@preview` package download.
 - **Chinese-first fonts.** Noto Sans SC variable font (with usable weights and italics), Libertinus Serif for Typst's default Latin serif, New Computer Modern Math for maths, and DejaVu Sans Mono for code.
@@ -56,6 +57,12 @@ A local Typst unlocks the full feature set: `@preview/...` packages, system font
 
 The plugin detects it automatically. You can also choose **Local Typst CLI** under **Settings → Compiler engine**, enter the full executable path under **Typst executable** (for example `C:\Users\you\AppData\Local\Microsoft\WinGet\Links\typst.exe`), and press **Detect** to check it.
 
+### Install TinyMist (optional, desktop)
+
+[TinyMist](https://github.com/Myriad-Dreamin/tinymist) is the Typst language server used for editor intelligence. Download a build for your platform from the [official releases](https://github.com/Myriad-Dreamin/tinymist/releases), put `tinymist` (or `tinymist.exe`) on `PATH`, and enable **TinyMist language service** in the plugin settings.
+
+If auto-detection does not find it, enter the full executable path under **TinyMist executable** and press **Detect**. The studio footer shows the language-service status. TinyMist is desktop-only; browsers and mobile keep the built-in syntax highlighter.
+
 ### Save to a notebook
 
 A Typst document is a normal SiYuan document stored in the **SiYuan notebook** you choose.
@@ -93,6 +100,7 @@ Click `T` → **New Typst document**, then enter a title and choose a save direc
 - `Ctrl/⌘ + S` saves immediately.
 - The footer shows line and character counts, compile time and page count.
 - Compile errors appear below the preview. Click an error line to jump to that line in the source.
+- With TinyMist enabled, the editor also shows semantic highlighting, completion, hover documentation and signature help; diagnostics appear in the gutter and can be clicked to jump to the source.
 - **Export PDF** creates `<document title>.pdf` and downloads it.
 
 ### Read in the document
@@ -105,6 +113,8 @@ Click `T` → **Settings** to control:
 
 - **Compiler engine**: Auto (prefer local) / Local Typst CLI / Bundled WebAssembly;
 - **Typst executable**: empty for automatic discovery, or a full path;
+- **TinyMist language service** and **TinyMist executable**: enable editor intelligence and configure the desktop LSP binary;
+- **TinyMist status**: detect and show the version and path;
 - **Default save directory**: the notebook and internal directory used for new Typst documents;
 - **Local Typst status**: detect and show the version and path;
 - compile while typing and auto save;
@@ -117,6 +127,7 @@ Click `T` → **Settings** to control:
 ## Limitations
 
 - **A local Typst is desktop-only.** Browsers and mobile use the bundled WebAssembly compiler, which does not support `@preview/...` packages or system fonts.
+- **TinyMist is desktop-only.** Browsers and mobile keep the built-in syntax highlighter. TinyMist receives a temporary `.typ` mirror of the open block; multi-file workspace support is not part of this integration yet.
 - The current model is **one SiYuan document + one Typst block**; multi-file `#include` / `#import` projects and a separate on-disk project directory are not supported yet.
 - WebAssembly's first load reads about 25.7 MB of wasm and 20 MB of fonts from the local plugin directory, then caches them. The extracted package is about 50 MB because the offline fallback is kept.
 - SiYuan's publish service is not supported (`disabledInPublish: true`).
@@ -132,6 +143,7 @@ SiYuan document
    ├─ engine selection
    │  ├─ local Typst CLI (desktop, preferred): temp main.typ → typst compile → SVG/PDF
    │  └─ bundled WASM (fallback): worker + typst wasm → one SVG per page
+   ├─ TinyMist LSP (desktop, optional): temp block.typ → diagnostics / completion / hover / semantic tokens
    ├─ block renderer: SVG → <img> in place
    └─ studio tab: CodeMirror 6 → auto save updateBlock → live preview / PDF
 ```
@@ -140,7 +152,7 @@ SiYuan document
 - **Local engine.** On desktop the plugin reaches Node through SiYuan's Electron `window.require`, calls `child_process.execFile`, writes the source to a system temporary directory, runs `typst compile --diagnostic-format short --root <temp> --font-path <plugin fonts> ...`, reads the generated SVG or PDF and parses the short diagnostics. This is where packages and system fonts come from.
 - **WASM fallback.** `@jsfi/typst-wasm` (Typst 0.15.1) runs in a separate ES module worker, so editing stays responsive; browsers and machines without Typst use it.
 - **Fonts.** Noto Sans SC VF, Libertinus Serif, New Computer Modern Math and DejaVu Sans Mono ship with the plugin; the local engine also sees system fonts.
-- **Editor.** CodeMirror 6 with a small Typst StreamLanguage for highlighting.
+- **Editor.** CodeMirror 6 with a small Typst StreamLanguage fallback. When TinyMist is available, one persistent `tinymist lsp` process serves the open studio documents over stdio.
 
 ## Development
 
@@ -151,6 +163,7 @@ npm test               # core automated tests
 npm run sync-assets    # copy wasm / fonts / manifest into public/
 npm run build          # production build and zip
 npm run test:worker    # run the real typst-worker.js under Node
+npm run test:tinymist  # optional real LSP smoke test; set TINYMIST_PATH if needed
 ```
 
 To iterate against a live SiYuan install, link `dist/` into the plugin directory (Windows):

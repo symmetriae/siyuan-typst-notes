@@ -23,6 +23,7 @@ import {
     type TypstConfig,
 } from "./constants";
 import {getNodeModules} from "./compiler/local";
+import {tinymistManager} from "./editor/tinymist";
 import {createBlockRenderer, refreshTypstBlock} from "./ui/block";
 import {DirectoryTree} from "./ui/directory-tree";
 import {mountStudio, type StudioHandle, type StudioHost} from "./ui/studio";
@@ -51,6 +52,7 @@ export default class TypstPlugin extends Plugin {
     private config: TypstConfig = {...DEFAULT_CONFIG};
     private mobile = false;
     private refreshLocalStatus?: () => void;
+    private refreshTinymistStatus?: () => void;
 
     async onload() {
         this.mobile = getFrontend().includes("mobile");
@@ -61,6 +63,10 @@ export default class TypstPlugin extends Plugin {
             typstPath: this.config.typstPath,
             projectRoot: "",
             keepProjectPdf: false,
+        });
+        tinymistManager.configure({
+            enabled: this.config.tinymistEnabled,
+            executable: this.config.tinymistPath,
         });
         this.addIcons(TYPST_ICON);
 
@@ -162,6 +168,7 @@ export default class TypstPlugin extends Plugin {
 
     onunload() {
         typstCompiler.dispose();
+        tinymistManager.dispose();
         pendingLines.clear();
     }
 
@@ -172,6 +179,10 @@ export default class TypstPlugin extends Plugin {
             typstPath: this.config.typstPath,
             projectRoot: "",
             keepProjectPdf: false,
+        });
+        tinymistManager.configure({
+            enabled: this.config.tinymistEnabled,
+            executable: this.config.tinymistPath,
         });
     }
 
@@ -562,6 +573,7 @@ export default class TypstPlugin extends Plugin {
     openSetting(): void {
         super.openSetting();
         window.setTimeout(() => this.refreshLocalStatus?.(), 200);
+        window.setTimeout(() => this.refreshTinymistStatus?.(), 200);
     }
 
     private initSetting() {
@@ -579,6 +591,9 @@ export default class TypstPlugin extends Plugin {
         let engineSelect!: HTMLSelectElement;
         let typstPathInput!: HTMLInputElement;
         let localStatus!: HTMLElement;
+        let tinymistEnabled!: HTMLInputElement;
+        let tinymistPathInput!: HTMLInputElement;
+        let tinymistStatus!: HTMLElement;
         const updateLocalStatus = async (force: boolean) => {
             if (!localStatus) {
                 return;
@@ -595,6 +610,26 @@ export default class TypstPlugin extends Plugin {
             }
         };
         this.refreshLocalStatus = () => void updateLocalStatus(false);
+        const updateTinymistStatus = async (force: boolean) => {
+            if (!tinymistStatus || !tinymistEnabled || !tinymistPathInput) {
+                return;
+            }
+            tinymistManager.configure({
+                enabled: tinymistEnabled.checked,
+                executable: tinymistPathInput.value.trim(),
+            });
+            tinymistStatus.textContent = this.i18n.detecting || "检测中…";
+            tinymistStatus.dataset.kind = "muted";
+            const info = await tinymistManager.detect(force);
+            if (info.available) {
+                tinymistStatus.textContent = `${this.i18n.localFound || "已找到"} ${info.version || "tinymist"} · ${info.path}`;
+                tinymistStatus.dataset.kind = "ok";
+            } else {
+                tinymistStatus.textContent = info.error || (this.i18n.tinymistNotFound || "未找到 TinyMist。");
+                tinymistStatus.dataset.kind = "error";
+            }
+        };
+        this.refreshTinymistStatus = () => void updateTinymistStatus(false);
         this.setting = new Setting({
             confirmCallback: () => {
                 Object.assign(this.config, {
@@ -608,6 +643,8 @@ export default class TypstPlugin extends Plugin {
                     previewMaxWidth: Math.min(1600, Math.max(480, Number(previewWidth.value) || 900)),
                     engine: engineSelect.value as TypstConfig["engine"],
                     typstPath: typstPathInput.value.trim(),
+                    tinymistEnabled: tinymistEnabled.checked,
+                    tinymistPath: tinymistPathInput.value.trim(),
                     defaultNotebook: defaultNotebookSelect.value,
                     defaultPath,
                 });
@@ -616,6 +653,10 @@ export default class TypstPlugin extends Plugin {
                     typstPath: this.config.typstPath,
                     projectRoot: "",
                     keepProjectPdf: false,
+                });
+                tinymistManager.configure({
+                    enabled: this.config.tinymistEnabled,
+                    executable: this.config.tinymistPath,
                 });
                 void this.saveData(STORAGE_NAME, this.config);
             },
@@ -651,6 +692,48 @@ export default class TypstPlugin extends Plugin {
                 typstPathInput.value = this.config.typstPath;
                 return typstPathInput;
             },
+        });
+        this.setting.addItem({
+            title: this.i18n.settingTinymist || "TinyMist 语言服务",
+            description: this.i18n.settingTinymistTip || "启用 Typst 语言服务，提供语义高亮、诊断、补全、Hover 文档和签名提示。",
+            createActionElement: () => {
+                tinymistEnabled = document.createElement("input");
+                tinymistEnabled.type = "checkbox";
+                tinymistEnabled.className = "b3-switch fn__flex-center";
+                tinymistEnabled.checked = this.config.tinymistEnabled;
+                return tinymistEnabled;
+            },
+        });
+        this.setting.addItem({
+            title: this.i18n.settingTinymistPath || "TinyMist 可执行文件",
+            description: this.i18n.settingTinymistPathTip || "留空自动查找 PATH 和常见安装位置；也可以填写 tinymist 可执行文件的完整路径。",
+            createActionElement: () => {
+                tinymistPathInput = document.createElement("input");
+                tinymistPathInput.className = "b3-text-field fn__block";
+                tinymistPathInput.placeholder = "tinymist / C:\\path\\to\\tinymist.exe";
+                tinymistPathInput.value = this.config.tinymistPath;
+                return tinymistPathInput;
+            },
+        });
+        this.setting.addItem({
+            title: this.i18n.settingTinymistStatus || "TinyMist 状态",
+            description: this.i18n.settingTinymistStatusTip || "TinyMist 仅在桌面端可用；未安装时自动使用内置语法高亮。",
+            actionElement: (() => {
+                const row = document.createElement("div");
+                row.className = "fn__flex";
+                row.style.gap = "8px";
+                row.style.alignItems = "center";
+                const button = document.createElement("button");
+                button.className = "b3-button b3-button--outline";
+                button.textContent = this.i18n.detect || "检测";
+                button.addEventListener("click", () => void updateTinymistStatus(true));
+                tinymistStatus = document.createElement("span");
+                tinymistStatus.className = "typst-setting-status";
+                tinymistStatus.dataset.kind = "muted";
+                tinymistStatus.textContent = this.i18n.notDetected || "尚未检测";
+                row.append(button, tinymistStatus);
+                return row;
+            })(),
         });
         this.setting.addItem({
             title: this.i18n.settingDefaultNotebook || "默认保存目录",

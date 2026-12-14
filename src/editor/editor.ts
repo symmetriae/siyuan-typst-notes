@@ -12,12 +12,19 @@ import {
     lineNumbers,
 } from "@codemirror/view";
 import {typstSupport} from "./language";
+import {createTinymistEditorExtension} from "./tinymist-codemirror";
+import type {TinyMistStatus} from "./tinymist";
 
 export interface TypstEditorOptions {
     parent: HTMLElement;
     doc: string;
     readonly?: boolean;
     showLineNumbers?: boolean;
+    tinymist?: {
+        enabled: boolean;
+        blockId: string;
+        onStatus?: (status: TinyMistStatus) => void;
+    };
     onChange?: (value: string) => void;
     onSave?: () => void;
 }
@@ -28,6 +35,7 @@ export interface TypstEditorHandle {
     setValue: (value: string) => void;
     focus: () => void;
     goToLine: (line?: number) => void;
+    saveLsp: () => Promise<void>;
     destroy: () => void;
 }
 
@@ -84,6 +92,12 @@ const editorTheme = EditorView.theme({
 
 export function createTypstEditor(options: TypstEditorOptions): TypstEditorHandle {
     let saveHandler = options.onSave;
+    const tinymist = options.tinymist?.enabled
+        ? createTinymistEditorExtension({
+            blockId: options.tinymist.blockId,
+            onStatus: options.tinymist.onStatus,
+        })
+        : null;
     const view = new EditorView({
         parent: options.parent,
         state: EditorState.create({
@@ -102,6 +116,7 @@ export function createTypstEditor(options: TypstEditorOptions): TypstEditorHandl
                 highlightActiveLine(),
                 EditorView.lineWrapping,
                 typstSupport(),
+                ...(tinymist ? [tinymist.extension] : []),
                 editorTheme,
                 keymap.of([
                     {
@@ -124,6 +139,7 @@ export function createTypstEditor(options: TypstEditorOptions): TypstEditorHandl
             ],
         }),
     });
+    const tinymistConnection = tinymist?.connect(view);
 
     return {
         view,
@@ -143,7 +159,9 @@ export function createTypstEditor(options: TypstEditorOptions): TypstEditorHandl
             });
             view.focus();
         },
+        saveLsp: () => tinymistConnection?.save() || Promise.resolve(),
         destroy: () => {
+            tinymistConnection?.destroy();
             view.destroy();
             saveHandler = undefined;
         },

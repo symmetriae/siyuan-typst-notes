@@ -1,8 +1,8 @@
 # Typst 笔记 · SiYuan Typst 插件
 
-在思源笔记里用 [Typst](https://typst.app) 书写和排版。Typst 源码保存在思源的自定义块中：桌面端优先调用本地安装的 Typst CLI，获得完整的包、字体与 CLI 行为；未安装时自动回退到随插件打包的 WebAssembly 编译器。排版结果原地显示为多页版面，需要长时间写作时可以在全屏工作台里编辑、实时预览并导出 PDF。
+在思源笔记里用 [Typst](https://typst.app) 书写和排版。Typst 源码保存在思源的自定义块中：桌面端优先调用本地安装的 Typst CLI，获得完整的包、字体与 CLI 行为；未安装时自动回退到随插件打包的 WebAssembly 编译器。可选的 TinyMist 语言服务还在工作台中提供诊断、补全、Hover 文档、签名提示和语义高亮。排版结果原地显示为多页版面，需要长时间写作时可以在全屏工作台里编辑、实时预览并导出 PDF。
 
-> 当前版本：0.6.10。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+> 当前版本：0.7.0。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ![Typst 工作台](screenshots/studio.png)
 
@@ -14,6 +14,7 @@
 - **整篇 Typst 文档**：一键新建 Typst 文档，文档树中像普通笔记一样组织；打开文档即可看到排版结果，点“编辑”进入工作台。
 - **灵活保存位置**：新建文档时可选择笔记本内的任意层级目录，并可设置默认保存目录。
 - **工作台**：CodeMirror 6 编辑器、实时 SVG 预览、自动保存、可拖动分栏、缩放、错误行列定位。快捷键 `Ctrl/⌘ + S` 立即保存。
+- **TinyMist 智能编辑**：桌面端可选的 TinyMist LSP 提供语义高亮、行内诊断、补全、Hover 文档和签名提示；未启用时保留内置 Typst 语法高亮。
 - **导出 PDF**：本地 Typst 或内置编译器直接生成 PDF，中文、数学公式与代码块都包含在内；导出后在浏览器/桌面端下载。
 - **离线回退**：未安装本地 Typst 时，编译器和字体随插件打包，不依赖 CDN 或网络；本地 Typst 由你自行安装，首次拉取 `@preview` 包时需要网络。
 - **中文优先**：内置 Noto Sans SC 可变字体（粗细与斜体可用）、Libertinus Serif（Typst 默认西文衬线）、New Computer Modern Math（数学）、DejaVu Sans Mono（代码）。
@@ -56,6 +57,12 @@ npm run build       # 生成 dist/ 和 siyuan-typst-notes.zip
 
 安装后插件会自动检测。也可以在 **设置 → 编译引擎** 中手动选择 **本地 Typst CLI**，或在 **Typst 可执行文件** 中填写完整路径（例如 `C:\Users\you\AppData\Local\Microsoft\WinGet\Links\typst.exe`），然后点 **检测** 查看结果。
 
+### 安装 TinyMist（可选，仅桌面端）
+
+[TinyMist](https://github.com/Myriad-Dreamin/tinymist) 是工作台智能编辑使用的 Typst 语言服务器。请从[官方 Releases](https://github.com/Myriad-Dreamin/tinymist/releases)下载对应平台版本，将 `tinymist`（Windows 为 `tinymist.exe`）加入 `PATH`，然后在插件设置中启用 **TinyMist 语言服务**。
+
+如果自动检测没有找到，请在 **TinyMist 可执行文件** 中填写完整路径并点击 **检测**。工作台底部会显示语言服务状态。TinyMist 仅桌面端可用；浏览器和移动端继续使用内置语法高亮。
+
 ### 保存到笔记本
 
 Typst 文档就是普通思源文档，保存在你选择的 **思源笔记本** 中。
@@ -93,6 +100,7 @@ Typst 文档就是普通思源文档，保存在你选择的 **思源笔记本**
 - `Ctrl/⌘ + S` 立即保存。
 - 底部显示行数、字符数、编译耗时与页数。
 - 编译错误显示在预览下方，点击错误行号跳到源码对应位置。
+- 启用 TinyMist 后，编辑器还会显示语义高亮、补全、Hover 文档和签名提示；诊断显示在侧边栏中，可点击跳到源码位置。
 - **导出 PDF** 生成 `文档标题.pdf` 并下载。
 
 ### 在文档里阅读
@@ -105,6 +113,8 @@ Typst 块在文档中直接显示排版结果。鼠标悬停可看到 **编辑 /
 
 - **编译引擎**：自动（优先本地）/ 本地 Typst CLI / 内置 WebAssembly；
 - **Typst 可执行文件**：留空自动查找，或填写完整路径；
+- **TinyMist 语言服务 / TinyMist 可执行文件**：启用智能编辑并配置桌面端 LSP；
+- **TinyMist 状态**：检测并显示版本与路径；
 - **默认保存目录**：选择新建 Typst 文档的默认笔记本和内部目录；
 - **本地 Typst 状态**：检测并显示版本与路径；
 - 输入时自动编译、自动保存；
@@ -117,6 +127,7 @@ Typst 块在文档中直接显示排版结果。鼠标悬停可看到 **编辑 /
 ## 限制
 
 - **本地 Typst 仅桌面端可用**。浏览器和移动端只能使用内置 WebAssembly；WebAssembly 不支持 `@preview/...` 包和系统字体。
+- **TinyMist 仅桌面端可用**。浏览器和移动端保留内置语法高亮。TinyMist 接收当前块源码的临时 `.typ` 镜像；本次集成尚未支持多文件工作区。
 - 当前以“一个思源文档 + 一个 Typst 块”为单位，**不支持多文件 `#include` / `#import` 项目**，也没有独立的磁盘项目目录。
 - 内置 WebAssembly 首次加载需要约 25.7 MB 的 wasm 和 20 MB 字体；本地 Typst 会跳过这一步。插件解压后约 50 MB（保留离线回退）。
 - 不支持思源发布服务（`disabledInPublish: true`）。
@@ -132,6 +143,7 @@ Typst 块在文档中直接显示排版结果。鼠标悬停可看到 **编辑 /
    ├─ 引擎选择
    │  ├─ 本地 Typst CLI（桌面，优先）：临时 main.typ → typst compile → SVG/PDF
    │  └─ 内置 WASM（回退）：Worker + typst wasm → 每页 SVG
+   ├─ TinyMist LSP（桌面，可选）：临时块源码 → 诊断 / 补全 / Hover / 语义令牌
    ├─ 块渲染器：SVG → <img> 原地显示
    └─ 工作台页签：CodeMirror 6 → 自动保存 updateBlock → 实时预览 / PDF
 ```
@@ -140,7 +152,7 @@ Typst 块在文档中直接显示排版结果。鼠标悬停可看到 **编辑 /
 - **本地引擎**：桌面端通过 SiYuan 的 Electron `window.require` 调用 `child_process.execFile`，把源码写入系统临时目录，运行 `typst compile --diagnostic-format short --root <临时目录> --font-path <插件字体> ...`，读取生成的 SVG 或 PDF，并解析短格式错误。支持 `@preview` 包和系统字体。
 - **WASM 回退**：`@jsfi/typst-wasm`（Typst 0.15.1）在独立 ES module worker 中运行，不阻塞编辑器；浏览器和未安装本地 Typst 的机器使用它。
 - **字体**：Noto Sans SC VF、Libertinus Serif、New Computer Modern Math、DejaVu Sans Mono，均随插件分发；本地引擎会额外使用系统字体。
-- **编辑器**：CodeMirror 6 + 一个轻量的 Typst StreamLanguage 语法高亮。
+- **编辑器**：CodeMirror 6 + 轻量 Typst StreamLanguage 回退高亮。检测到 TinyMist 时，一个常驻 `tinymist lsp` 进程通过 stdio 为已打开的工作台文档提供服务。
 
 ## 开发
 
@@ -151,6 +163,7 @@ npm test               # 核心逻辑自动化测试
 npm run sync-assets    # 同步 wasm / 字体 / 清单到 public/
 npm run build          # 生产构建 + zip
 npm run test:worker    # 用 Node worker 跑通同一份 typst-worker.js
+npm run test:tinymist  # 可选的真实 LSP 冒烟测试；必要时设置 TINYMIST_PATH
 ```
 
 开发时可以把 `dist/` 目录联接到思源插件目录（Windows 示例）：

@@ -1,6 +1,6 @@
 {
   "name": "siyuan-typst-notes",
-  "version": "0.6.10",
+  "version": "0.7.0",
   "description": "Write and typeset notes with Typst inside SiYuan",
   "type": "module",
   "private": true,
@@ -11,11 +11,14 @@
     "dev": "npm run sync-assets && vite build --watch",
     "check": "tsc --noEmit",
     "test": "tsx --test scripts/core.test.ts",
+    "test:tinymist": "tsx scripts/test-tinymist.mjs",
     "test:worker": "node scripts/test-worker.mjs"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/language": "^6.13.1",
+    "@codemirror/lint": "^6.9.8",
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",

@@ -86,6 +86,7 @@ export function mountStudio(
             <footer class="typst-studio__footer">
                 <span data-role="stats">准备中…</span>
                 <span data-role="compile-state"></span>
+                <span data-role="lsp-state"></span>
                 <span class="fn__flex-1"></span>
                 <span data-role="pages"></span>
             </footer>
@@ -101,6 +102,7 @@ export function mountStudio(
     const diagnosticsElement = $("diagnostics");
     const stats = $("stats");
     const compileState = $("compile-state");
+    const lspState = $("lsp-state");
     const pagesInfo = $("pages");
     const splitter = $("splitter");
     const sourcePane = container.querySelector<HTMLElement>(".typst-studio__source")!;
@@ -109,6 +111,11 @@ export function mountStudio(
     const setSaveState = (text: string, kind: "muted" | "dirty" | "ok" | "error" = "muted") => {
         savestate.textContent = text;
         savestate.dataset.kind = kind;
+    };
+
+    const setLspState = (text: string, kind: "muted" | "ok" | "error" = "muted") => {
+        lspState.textContent = text;
+        lspState.dataset.kind = kind;
     };
 
     const setStats = () => {
@@ -204,6 +211,7 @@ export function mountStudio(
             const dirty = source !== value;
             setSaveState(dirty ? "未保存" : "已保存", dirty ? "dirty" : "ok");
             host.onSaved?.(blockId, value);
+            await editor?.saveLsp().catch(() => undefined);
             return true;
         } catch (error) {
             setSaveState("保存失败", "error");
@@ -347,11 +355,20 @@ export function mountStudio(
             title = info?.rootTitle || "Typst";
             titleElement.textContent = title;
             subtitleElement.textContent = "Typst 工作台";
+            setLspState(host.config.tinymistEnabled ? "TinyMist 检测中…" : "TinyMist 关闭");
             editor = createTypstEditor({
                 parent: editorElement,
                 doc: source,
                 readonly: host.isReadonly(),
                 showLineNumbers: host.config.showLineNumbers,
+                tinymist: {
+                    enabled: host.config.tinymistEnabled,
+                    blockId,
+                    onStatus: (status) => setLspState(
+                        status.detail,
+                        status.stage === "ready" ? "ok" : status.stage === "error" || status.stage === "unavailable" ? "error" : "muted",
+                    ),
+                },
                 onChange: (value) => {
                     source = value;
                     updateDirtyState();

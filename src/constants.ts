@@ -58,6 +58,10 @@ export interface TypstConfig {
     engine: TypstEngine;
     /** Optional absolute path to the typst executable; empty means auto-detect. */
     typstPath: string;
+    /** Enable TinyMist language intelligence in the studio. */
+    tinymistEnabled: boolean;
+    /** Optional absolute path to the tinymist executable; empty means auto-detect. */
+    tinymistPath: string;
     /** Optional folder for legacy filesystem projects; unused by notebook storage. */
     projectRoot: string;
     /** Notebook used by "New Typst document"; empty means the current notebook. */
@@ -79,6 +83,8 @@ export const DEFAULT_CONFIG: TypstConfig = {
     previewMaxWidth: 900,
     engine: "auto",
     typstPath: "",
+    tinymistEnabled: true,
+    tinymistPath: "",
     projectRoot: "",
     defaultNotebook: "",
     defaultPath: "/",

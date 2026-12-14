@@ -675,6 +675,85 @@ body.typst-studio--resizing {
     color: var(--b3-theme-primary);
 }
 
+.typst-studio__footer [data-role="lsp-state"] {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--b3-theme-on-surface-light);
+}
+
+.typst-studio__footer [data-role="lsp-state"][data-kind="ok"] {
+    color: var(--b3-theme-success);
+}
+
+.typst-studio__footer [data-role="lsp-state"][data-kind="error"] {
+    color: var(--b3-theme-error);
+}
+
+.typst-lsp-documentation,
+.typst-lsp-hover,
+.typst-lsp-signature {
+    max-width: 560px;
+    max-height: 320px;
+    overflow: auto;
+    padding: 8px 10px;
+    border-radius: 4px;
+    background: var(--b3-theme-background);
+    color: var(--b3-theme-on-background);
+    font-family: var(--b3-font-family, sans-serif);
+    font-size: 12px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.typst-lsp-signature {
+    border-left: 2px solid var(--b3-theme-primary);
+    font-family: var(--b3-font-family-code, monospace);
+}
+
+.typst-lsp-token--keyword,
+.typst-lsp-token--operator {
+    color: var(--b3-theme-error);
+}
+
+.typst-lsp-token--function,
+.typst-lsp-token--method,
+.typst-lsp-token--macro {
+    color: var(--b3-theme-secondary);
+}
+
+.typst-lsp-token--string,
+.typst-lsp-token--literal,
+.typst-lsp-token--boolean {
+    color: var(--b3-theme-success);
+}
+
+.typst-lsp-token--number,
+.typst-lsp-token--enumMember,
+.typst-lsp-token--constant {
+    color: var(--b3-theme-warning);
+}
+
+.typst-lsp-token--comment {
+    color: var(--b3-theme-on-surface-light);
+    font-style: italic;
+}
+
+.typst-lsp-token--type,
+.typst-lsp-token--class,
+.typst-lsp-token--struct,
+.typst-lsp-token--interface,
+.typst-lsp-token--enum,
+.typst-lsp-token--typeParameter {
+    color: var(--b3-theme-primary);
+}
+
+.typst-lsp-token--deprecated {
+    text-decoration: line-through;
+    opacity: .7;
+}
+
 @media (max-width: 820px) {
     .typst-studio__body {
         flex-direction: column;

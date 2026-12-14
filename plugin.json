@@ -2,7 +2,7 @@
   "name": "siyuan-typst-notes",
   "author": "Typst Notes contributors",
   "url": "https://github.com/symmetriae/siyuan-typst-notes",
-  "version": "0.6.10",
+  "version": "0.7.0",
   "minAppVersion": "3.8.5",
   "backends": [
     "windows",
@@ -20,8 +20,8 @@
     "zh-CN": "Typst 笔记"
   },
   "description": {
-    "default": "Write and typeset notes with Typst: a local Typst CLI when available, an offline WebAssembly fallback otherwise.",
-    "zh-CN": "在思源中用 Typst 书写与排版：桌面端优先使用本地 Typst CLI，未安装时回退离线 WebAssembly。"
+    "default": "Write and typeset notes with Typst: local CLI or offline WebAssembly, plus optional TinyMist language intelligence.",
+    "zh-CN": "在思源中用 Typst 书写与排版：支持本地 CLI、离线 WebAssembly 和可选的 TinyMist 智能编辑。"
   },
   "readme": {
     "default": "README.md",
