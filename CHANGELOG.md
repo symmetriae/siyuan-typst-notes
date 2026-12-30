@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.7.3
 
 - Add SiYuan block references using `((blockId "anchor"))`, resolved into Typst links at compile time while preserving the stored source.
 - Add block-search suggestions when typing `((` in the studio editor.
 - Make `siyuan://blocks/...` links in Typst SVG previews clickable.
 - Add BibTeX bibliography editing in the studio and compile `references.bib` for both local Typst and WebAssembly.
 - Show bibliography files to TinyMist for citation diagnostics and completion.
+- Fix inline SVG pages turning black in the preview by preserving color attributes such as `fill="#ffffff"`.
+- Preserve `custom-typst-bibliography` when saving Typst source.
 
 ## 0.7.1
 
