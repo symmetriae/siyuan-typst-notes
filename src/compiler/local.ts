@@ -266,6 +266,7 @@ export class LocalTypstCompiler {
         format: "svg" | "pdf",
         projectDir?: string,
         keepPdf = false,
+        bibliography?: string,
     ): Promise<TypstCompileResult | TypstPdfResult> {
         if (this.disposed) {
             throw new Error("本地 Typst 编译器已释放。");
@@ -285,6 +286,9 @@ export class LocalTypstCompiler {
                 fs.mkdirSync(dir, {recursive: true});
             }
             fs.writeFileSync(mainFile, source.replace(/\r\n?/g, "\n"), "utf8");
+            if (bibliography !== undefined) {
+                fs.writeFileSync(path.join(dir, "references.bib"), bibliography.replace(/\r\n?/g, "\n"), "utf8");
+            }
             const args = ["compile", "--diagnostic-format", "short", "--root", dir];
             if (this.fontsDir && fs.existsSync(this.fontsDir)) {
                 args.push("--font-path", this.fontsDir);
@@ -370,20 +374,23 @@ export class LocalTypstCompiler {
     }
 
     /** Mirror the block source into a persistent project's main.typ. */
-    syncProject(source: string, projectDir: string): void {
+    syncProject(source: string, projectDir: string, bibliography?: string): void {
         const {fs, path} = this.modules;
         fs.mkdirSync(projectDir, {recursive: true});
         fs.writeFileSync(path.join(projectDir, "main.typ"), source.replace(/\r\n?/g, "\n"), "utf8");
+        if (bibliography !== undefined) {
+            fs.writeFileSync(path.join(projectDir, "references.bib"), bibliography.replace(/\r\n?/g, "\n"), "utf8");
+        }
     }
 
-    async compileSvg(source: string, projectDir?: string): Promise<TypstCompileResult> {
-        const key = `${projectDir || ""}\u0000${hashString(source)}`;
+    async compileSvg(source: string, projectDir?: string, bibliography?: string): Promise<TypstCompileResult> {
+        const key = `${projectDir || ""}\u0000${hashString(source)}\u0000${hashString(bibliography || "")}`;
         const cached = this.cache.get(key);
         if (cached) {
             return {...cached, cached: true};
         }
         const result = await this.enqueue(async () =>
-            this.compileFile(source, "svg", projectDir) as Promise<TypstCompileResult>);
+            this.compileFile(source, "svg", projectDir, false, bibliography) as Promise<TypstCompileResult>);
         if (result.ok) {
             this.cache.set(key, result);
             while (this.cache.size > CACHE_LIMIT) {
@@ -397,9 +404,9 @@ export class LocalTypstCompiler {
         return result;
     }
 
-    async compilePdf(source: string, projectDir?: string, keepPdf = false): Promise<TypstPdfResult> {
+    async compilePdf(source: string, projectDir?: string, keepPdf = false, bibliography?: string): Promise<TypstPdfResult> {
         return this.enqueue(async () =>
-            this.compileFile(source, "pdf", projectDir, keepPdf) as Promise<TypstPdfResult>);
+            this.compileFile(source, "pdf", projectDir, keepPdf, bibliography) as Promise<TypstPdfResult>);
     }
 
     clearCache() {

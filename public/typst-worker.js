@@ -81,6 +81,9 @@ async function handleCompile(message) {
         await ensureEngine();
         const bytes = new TextEncoder().encode(message.source);
         compiler.addFile("/main.typ", bytes);
+        if (typeof message.bibliography === "string") {
+            compiler.addFile("/references.bib", new TextEncoder().encode(message.bibliography));
+        }
         compiler.setMain("/main.typ");
         if (message.format === "pdf") {
             const result = compiler.compilePdf({tagged: true});

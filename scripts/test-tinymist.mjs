@@ -48,6 +48,30 @@ if (!info.available) {
         } finally {
             unsubscribe();
         }
+
+        const bibliographyId = "tinymist-bibliography-smoke";
+        const bibliographyErrors = [];
+        const unsubscribeBibliography = tinymistManager.onDiagnostics(bibliographyId, (diagnostics) => {
+            bibliographyErrors.push(...diagnostics.filter((item) => item.severity === 1));
+        });
+        try {
+            const bibliography = "@article{einstein1905, title={Zur Elektrodynamik bewegter K{\"o}rper}, author={Einstein, Albert}, journal={Annalen der Physik}, year={1905}}";
+            await tinymistManager.openDocument(
+                bibliographyId,
+                'Cite @einstein1905.\n\n#bibliography("references.bib", style: "ieee")\n',
+                bibliography,
+            );
+            await new Promise((resolve) => setTimeout(resolve, 1_000));
+            await tinymistManager.setDocumentBibliography(bibliographyId, `${bibliography}\n`);
+            await new Promise((resolve) => setTimeout(resolve, 1_000));
+            console.log(`bibliographyErrors=${bibliographyErrors.length}`);
+            if (bibliographyErrors.length) {
+                process.exitCode = 1;
+            }
+        } finally {
+            unsubscribeBibliography();
+            await tinymistManager.closeDocument(bibliographyId);
+        }
     } finally {
         await tinymistManager.closeDocument(blockId);
         await tinymistManager.stop();

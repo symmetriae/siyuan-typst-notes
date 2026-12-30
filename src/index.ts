@@ -30,6 +30,7 @@ import {mountStudio, type StudioHandle, type StudioHost} from "./ui/studio";
 import {currentNotebookId, editorContext, isReadonly} from "./siyuan/context";
 import {
     createDocByParent,
+    getBlockAttrs,
     getBlockInfo,
     getFirstTypstCustomBlockId,
     getTypstCustomBlockIds,
@@ -241,10 +242,16 @@ export default class TypstPlugin extends Plugin {
         }
     }
 
-    private async blockProjectContext(blockId: string): Promise<{title: string}> {
+    private async blockProjectContext(blockId: string): Promise<{title: string; bibliography?: string}> {
         try {
-            const info = await getBlockInfo(blockId);
-            return {title: info?.rootTitle || "Typst"};
+            const [info, attrs] = await Promise.all([
+                getBlockInfo(blockId),
+                getBlockAttrs(blockId),
+            ]);
+            return {
+                title: info?.rootTitle || "Typst",
+                bibliography: attrs["custom-typst-bibliography"] || "",
+            };
         } catch {
             return {title: "Typst"};
         }
@@ -521,6 +528,7 @@ export default class TypstPlugin extends Plugin {
             const result = await typstCompiler.compilePdf(source, {
                 blockId,
                 title: context.title,
+                bibliography: context.bibliography,
             });
             if (!result.ok || !result.pdf) {
                 const message = result.diagnostics.find((item) => item.severity === "error")?.message;

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Add SiYuan block references using `((blockId "anchor"))`, resolved into Typst links at compile time while preserving the stored source.
+- Add block-search suggestions when typing `((` in the studio editor.
+- Make `siyuan://blocks/...` links in Typst SVG previews clickable.
+- Add BibTeX bibliography editing in the studio and compile `references.bib` for both local Typst and WebAssembly.
+- Show bibliography files to TinyMist for citation diagnostics and completion.
+
 ## 0.7.1
 
 - Fix TinyMist semantic highlighting moving the visible caret to an earlier identical inline formula while typing.

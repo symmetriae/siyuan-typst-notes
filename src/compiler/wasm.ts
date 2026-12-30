@@ -149,8 +149,8 @@ export class WasmTypstCompiler {
         });
     }
 
-    async compileSvg(source: string): Promise<TypstCompileResult> {
-        const key = hashString(source);
+    async compileSvg(source: string, bibliography?: string): Promise<TypstCompileResult> {
+        const key = `${hashString(source)}\u0000${hashString(bibliography || "")}`;
         const cached = this.cache.get(key);
         if (cached) {
             return {...cached, cached: true};
@@ -161,7 +161,7 @@ export class WasmTypstCompiler {
             svg?: string[];
             diagnostics: TypstDiagnostic[];
             duration: number;
-        }>({type: "compile", format: "svg", source});
+        }>({type: "compile", format: "svg", source, bibliography});
         const compileResult: TypstCompileResult = {
             ok: result.ok && Boolean(result.svg?.length),
             svg: result.svg,
@@ -183,14 +183,14 @@ export class WasmTypstCompiler {
         return compileResult;
     }
 
-    async compilePdf(source: string): Promise<TypstPdfResult> {
+    async compilePdf(source: string, bibliography?: string): Promise<TypstPdfResult> {
         await this.ensureWorker();
         const result = await this.request<{
             ok: boolean;
             pdf?: Uint8Array;
             diagnostics: TypstDiagnostic[];
             duration: number;
-        }>({type: "compile", format: "pdf", source});
+        }>({type: "compile", format: "pdf", source, bibliography});
         return {
             ok: Boolean(result.ok && result.pdf?.byteLength),
             pdf: result.pdf,

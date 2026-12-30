@@ -14,6 +14,7 @@ import {
 } from "../src/siyuan/markdown";
 import {decodeSemanticTokens, encodeLspMessage, LspMessageParser, markupText} from "../src/editor/lsp";
 import {semanticTokenCss, semanticTokenKey} from "../src/editor/semantic-highlights";
+import {escapeTypstText, parseBlockReferences, resolveBlockReferences} from "../src/siyuan/references";
 import {createSerialQueue} from "../src/util";
 
 test("LSP frames survive split UTF-8 chunks", () => {
@@ -66,6 +67,50 @@ test("semantic highlight styles cover token types and modifiers", () => {
     assert.match(semanticTokenCss("comment", []), /font-style:italic/);
     assert.match(semanticTokenCss("error", []), /text-decoration:underline wavy/);
     assert.match(semanticTokenCss("text", ["deprecated"]), /text-decoration:line-through/);
+});
+
+test("block references parse ids, anchors and positions", () => {
+    const references = parseBlockReferences('前文 ((20260402153329-yantunq "锚文本")) 后文');
+    assert.deepEqual(references, [{
+        id: "20260402153329-yantunq",
+        anchor: "锚文本",
+        start: 3,
+        end: 35,
+        line: 1,
+        column: 4,
+    }]);
+});
+
+test("block references resolve to Typst links without changing the stored source", async () => {
+    const source = '参见 ((20260402153329-yantunq "目标块"))。';
+    const result = await resolveBlockReferences(source, async () => "不应调用");
+    assert.equal(
+        result.source,
+        '参见 #link("siyuan://blocks/20260402153329-yantunq")[目标块]。',
+    );
+    assert.equal(source, '参见 ((20260402153329-yantunq "目标块"))。');
+    assert.equal(result.diagnostics.length, 0);
+});
+
+test("block references use SiYuan text when no anchor is provided", async () => {
+    const result = await resolveBlockReferences("((20260402153329-yantunq))", async (id) => {
+        assert.equal(id, "20260402153329-yantunq");
+        return "目标块文本";
+    });
+    assert.equal(result.source, '#link("siyuan://blocks/20260402153329-yantunq")[目标块文本]');
+});
+
+test("block references warn and keep a placeholder when resolution fails", async () => {
+    const result = await resolveBlockReferences("((20260402153329-yantunq))", async () => {
+        throw new Error("missing");
+    });
+    assert.match(result.source, /块引用 20260402153329-yantunq/);
+    assert.equal(result.diagnostics.length, 1);
+    assert.equal(result.diagnostics[0].severity, "warning");
+});
+
+test("Typst reference labels escape markup-sensitive characters", () => {
+    assert.equal(escapeTypstText("#a [b] $c$"), "\\#a \\[b\\] \\$c\\$");
 });
 
 test("custom block markdown round-trips Typst source", () => {

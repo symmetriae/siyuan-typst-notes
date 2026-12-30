@@ -9,6 +9,7 @@ import {
 } from "../constants";
 import {getNodeModules, LocalTypstCompiler, type NodeModules, pluginFontsDir} from "./local";
 import {wasmCompiler, type CompilerStatusListener} from "./wasm";
+import {resolveBlockReferences} from "../siyuan/references";
 
 type ResolvedBackend =
     | {backend: "local"; compiler: LocalTypstCompiler; info: LocalTypstInfo}
@@ -181,7 +182,7 @@ export class TypstCompilerManager {
             return;
         }
         try {
-            local.syncProject(source, dir);
+            local.syncProject(source, dir, context?.bibliography);
         } catch {
             // Project mirroring is best-effort; compilation will report a useful error.
         }
@@ -312,39 +313,54 @@ export class TypstCompilerManager {
     }
 
     async compileSvg(source: string, context?: TypstProjectContext): Promise<TypstCompileResult> {
+        const prepared = await resolveBlockReferences(source);
+        const withDiagnostics = (result: TypstCompileResult): TypstCompileResult => ({
+            ...result,
+            diagnostics: [...prepared.diagnostics, ...result.diagnostics],
+        });
         const target = await this.resolveBackend();
         if (target.backend === "local") {
             try {
-                return await target.compiler.compileSvg(source, this.projectDir(context));
+                return withDiagnostics(await target.compiler.compileSvg(
+                    prepared.source,
+                    this.projectDir(context),
+                    context?.bibliography,
+                ));
             } catch (error) {
                 if (this.config.engine !== "auto") {
                     throw error;
                 }
                 this.markLocalFailed(error);
-                return wasmCompiler.compileSvg(source);
+                return withDiagnostics(await wasmCompiler.compileSvg(prepared.source, context?.bibliography));
             }
         }
-        return wasmCompiler.compileSvg(source);
+        return withDiagnostics(await wasmCompiler.compileSvg(prepared.source, context?.bibliography));
     }
 
     async compilePdf(source: string, context?: TypstProjectContext): Promise<TypstPdfResult> {
+        const prepared = await resolveBlockReferences(source);
+        const withDiagnostics = (result: TypstPdfResult): TypstPdfResult => ({
+            ...result,
+            diagnostics: [...prepared.diagnostics, ...result.diagnostics],
+        });
         const target = await this.resolveBackend();
         if (target.backend === "local") {
             try {
-                return await target.compiler.compilePdf(
-                    source,
+                return withDiagnostics(await target.compiler.compilePdf(
+                    prepared.source,
                     this.projectDir(context),
                     this.config.keepProjectPdf,
-                );
+                    context?.bibliography,
+                ));
             } catch (error) {
                 if (this.config.engine !== "auto") {
                     throw error;
                 }
                 this.markLocalFailed(error);
-                return wasmCompiler.compilePdf(source);
+                return withDiagnostics(await wasmCompiler.compilePdf(prepared.source, context?.bibliography));
             }
         }
-        return wasmCompiler.compilePdf(source);
+        return withDiagnostics(await wasmCompiler.compilePdf(prepared.source, context?.bibliography));
     }
 
     private markLocalFailed(error: unknown) {

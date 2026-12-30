@@ -1,5 +1,6 @@
 import {typstCompiler} from "../compiler/client";
 import type {TypstCompileResult} from "../constants";
+import {openBlockLink} from "../siyuan/links";
 import {formatDuration} from "../util";
 import {loadingMarkup, renderDiagnostics, SvgPagesView} from "./render";
 
@@ -8,7 +9,7 @@ export interface BlockRendererHost {
     exportPdf(blockId: string, source: string): Promise<void>;
     notify(message: string, type?: "info" | "error"): void;
     /** Document title and optional per-block project folder. */
-    projectContext: (blockId: string) => Promise<{title: string; projectDir?: string}>;
+    projectContext: (blockId: string) => Promise<{title: string; projectDir?: string; bibliography?: string}>;
 }
 
 export interface CustomBlockRenderOptions {
@@ -97,7 +98,7 @@ export function createBlockRenderer(host: BlockRendererHost) {
             const backend = result.backend === "local" ? "本地" : "WASM";
             status.textContent = `${result.svg?.length || 0} 页 · ${formatDuration(result.duration)} · ${backend}`;
             pages?.destroy();
-            pages = new SvgPagesView();
+            pages = new SvgPagesView({onLinkClick: openBlockLink});
             pages.setPages(result.svg || []);
             body.replaceChildren(pages.element);
             if (result.diagnostics.length) {
@@ -132,13 +133,14 @@ export function createBlockRenderer(host: BlockRendererHost) {
                 }
             });
             try {
-                const context: {title: string; projectDir?: string} = blockId
+                const context: {title: string; projectDir?: string; bibliography?: string} = blockId
                     ? await host.projectContext(blockId).catch(() => ({title: "Typst"}))
                     : {title: "Typst"};
                 const result = await typstCompiler.compileSvg(compileSource, {
                     blockId,
                     title: context.title,
                     projectDir: context.projectDir,
+                    bibliography: context.bibliography,
                 });
                 if (disposed || token !== requestToken) {
                     return;

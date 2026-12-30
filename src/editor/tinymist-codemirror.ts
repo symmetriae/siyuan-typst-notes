@@ -13,12 +13,15 @@ import {tinymistManager, type TinyMistStatus} from "./tinymist";
 
 export interface TinymistEditorExtensionOptions {
     blockId: string;
+    bibliography?: string;
+    completionSources?: CompletionSource[];
     onStatus?: (status: TinyMistStatus) => void;
 }
 
 export interface TinymistConnection {
     destroy: () => void;
     save: () => Promise<void>;
+    setBibliography: (bibliography: string) => void;
 }
 
 export function toLspPosition(doc: Text, offset: number): LspPosition {
@@ -233,7 +236,7 @@ export function createTinymistEditorExtension(options: TinymistEditorExtensionOp
     });
 
     const extension: Extension = [
-        autocompletion({override: [completionSource], activateOnTyping: true}),
+        autocompletion({override: [...(options.completionSources || []), completionSource], activateOnTyping: true}),
         linter(null),
         lintGutter(),
         hover,
@@ -255,7 +258,7 @@ export function createTinymistEditorExtension(options: TinymistEditorExtensionOp
                 });
             }));
             const initialText = editor.state.doc.toString();
-            void tinymistManager.openDocument(options.blockId, initialText).then(() => {
+            void tinymistManager.openDocument(options.blockId, initialText, options.bibliography).then(() => {
                 if (destroyed) {
                     void tinymistManager.closeDocument(options.blockId);
                     return;
@@ -295,6 +298,9 @@ export function createTinymistEditorExtension(options: TinymistEditorExtensionOp
                     view = null;
                 },
                 save: () => tinymistManager.saveDocument(options.blockId),
+                setBibliography: (bibliography) => {
+                    void tinymistManager.setDocumentBibliography(options.blockId, bibliography);
+                },
             };
         },
     };

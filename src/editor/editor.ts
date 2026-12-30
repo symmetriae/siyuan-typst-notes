@@ -1,4 +1,5 @@
 import {defaultKeymap, history, historyKeymap, indentWithTab} from "@codemirror/commands";
+import {autocompletion} from "@codemirror/autocomplete";
 import {bracketMatching, indentOnInput} from "@codemirror/language";
 import {EditorState} from "@codemirror/state";
 import {
@@ -12,6 +13,7 @@ import {
     lineNumbers,
 } from "@codemirror/view";
 import {typstSupport} from "./language";
+import {createBlockReferenceCompletionSource, blockReferenceTriggerExtension} from "./block-references";
 import {createTinymistEditorExtension} from "./tinymist-codemirror";
 import type {TinyMistStatus} from "./tinymist";
 
@@ -23,6 +25,7 @@ export interface TypstEditorOptions {
     tinymist?: {
         enabled: boolean;
         blockId: string;
+        bibliography?: string;
         onStatus?: (status: TinyMistStatus) => void;
     };
     onChange?: (value: string) => void;
@@ -36,6 +39,7 @@ export interface TypstEditorHandle {
     focus: () => void;
     goToLine: (line?: number) => void;
     saveLsp: () => Promise<void>;
+    updateLspBibliography: (bibliography: string) => void;
     destroy: () => void;
 }
 
@@ -92,9 +96,12 @@ const editorTheme = EditorView.theme({
 
 export function createTypstEditor(options: TypstEditorOptions): TypstEditorHandle {
     let saveHandler = options.onSave;
+    const blockReferenceCompletion = createBlockReferenceCompletionSource(options.tinymist?.blockId);
     const tinymist = options.tinymist?.enabled
         ? createTinymistEditorExtension({
             blockId: options.tinymist.blockId,
+            bibliography: options.tinymist.bibliography,
+            completionSources: [blockReferenceCompletion],
             onStatus: options.tinymist.onStatus,
         })
         : null;
@@ -116,7 +123,10 @@ export function createTypstEditor(options: TypstEditorOptions): TypstEditorHandl
                 highlightActiveLine(),
                 EditorView.lineWrapping,
                 typstSupport(),
-                ...(tinymist ? [tinymist.extension] : []),
+                blockReferenceTriggerExtension,
+                ...(tinymist
+                    ? [tinymist.extension]
+                    : [autocompletion({override: [blockReferenceCompletion], activateOnTyping: true})]),
                 editorTheme,
                 keymap.of([
                     {
@@ -160,6 +170,7 @@ export function createTypstEditor(options: TypstEditorOptions): TypstEditorHandl
             view.focus();
         },
         saveLsp: () => tinymistConnection?.save() || Promise.resolve(),
+        updateLspBibliography: (bibliography) => tinymistConnection?.setBibliography(bibliography),
         destroy: () => {
             tinymistConnection?.destroy();
             view.destroy();

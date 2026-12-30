@@ -1,7 +1,8 @@
 import {typstCompiler} from "../compiler/client";
 import type {TypstConfig, TypstDiagnostic} from "../constants";
 import {createTypstEditor, type TypstEditorHandle} from "../editor/editor";
-import {getBlockInfo, getBlockKramdown, updateBlockMarkdown} from "../siyuan/api";
+import {getBlockAttrs, getBlockInfo, getBlockKramdown, setBlockAttrs, updateBlockMarkdown} from "../siyuan/api";
+import {openBlockLink} from "../siyuan/links";
 import {buildCustomBlockMarkdown, parseCustomBlockKramdown, validateSource} from "../siyuan/markdown";
 import {createSerialQueue, debounce, formatDuration, sanitizeFileName} from "../util";
 import {loadingMarkup, renderDiagnostics, SvgPagesView} from "./render";
@@ -36,6 +37,8 @@ export function mountStudio(
     let source = "";
     let savedSource = "";
     let title = "Typst";
+    let bibliography = "";
+    let savedBibliography = "";
     let compileToken = 0;
     const saveQueue = createSerialQueue();
     let zoom = host.config.defaultZoom || 1;
@@ -58,6 +61,8 @@ export function mountStudio(
                     <button class="b3-button b3-button--outline typst-studio__action" data-action="save">${icon("iconCheck")}<span>保存</span></button>
                     <button class="b3-button typst-studio__action" data-action="export">${icon("iconDownload")}<span>导出 PDF</span></button>
                     <button class="b3-button b3-button--outline typst-studio__action typst-studio__action--icon" data-action="copy" title="复制源码">${icon("iconCopy")}</button>
+                    <button class="b3-button b3-button--outline typst-studio__action" data-action="block-reference" title="插入思源块引用">块引用</button>
+                    <button class="b3-button b3-button--outline typst-studio__action" data-action="bibliography" title="编辑参考文献">文献</button>
                 </div>
             </header>
             <div class="typst-studio__body">
@@ -83,6 +88,40 @@ export function mountStudio(
                     <div class="typst-studio__diagnostics" data-role="diagnostics" hidden></div>
                 </section>
             </div>
+            <div class="typst-bibliography" data-role="bibliography" hidden>
+                <div class="typst-bibliography__panel">
+                    <div class="typst-bibliography__head">
+                        <strong>参考文献</strong>
+                        <button class="typst-studio__tool" data-action="close-bibliography" title="关闭">×</button>
+                    </div>
+                    <textarea data-role="bibliography-input" spellcheck="false" placeholder="@article{key, title={Title}, author={Author}, year={2026}}"></textarea>
+                    <div class="typst-bibliography__foot">
+                        <span data-role="bibliography-status"></span>
+                        <button class="b3-button b3-button--outline" data-action="save-bibliography">保存文献</button>
+                    </div>
+                </div>
+            </div>
+            <div class="typst-bibliography typst-block-reference" data-role="block-reference-dialog" hidden>
+                <div class="typst-bibliography__panel typst-block-reference__panel">
+                    <div class="typst-bibliography__head">
+                        <strong>插入块引用</strong>
+                        <button class="typst-studio__tool" data-action="close-block-reference" title="关闭">×</button>
+                    </div>
+                    <div class="typst-block-reference__form">
+                        <label>块 ID
+                            <input data-role="block-reference-id" placeholder="20260402153329-yantunq">
+                        </label>
+                        <label>锚文本（可选）
+                            <input data-role="block-reference-anchor" placeholder="引用显示文字">
+                        </label>
+                        <span class="typst-block-reference__status" data-role="block-reference-status"></span>
+                    </div>
+                    <div class="typst-bibliography__foot">
+                        <button class="b3-button b3-button--outline" data-action="cancel-block-reference">取消</button>
+                        <button class="b3-button" data-action="confirm-block-reference">插入</button>
+                    </div>
+                </div>
+            </div>
             <footer class="typst-studio__footer">
                 <span data-role="stats">准备中…</span>
                 <span data-role="compile-state"></span>
@@ -105,6 +144,13 @@ export function mountStudio(
     const lspState = $("lsp-state");
     const pagesInfo = $("pages");
     const splitter = $("splitter");
+    const bibliographyPanel = $("bibliography");
+    const bibliographyInput = $<HTMLTextAreaElement>("bibliography-input");
+    const bibliographyStatus = $("bibliography-status");
+    const blockReferenceDialog = $("block-reference-dialog");
+    const blockReferenceId = $<HTMLInputElement>("block-reference-id");
+    const blockReferenceAnchor = $<HTMLInputElement>("block-reference-anchor");
+    const blockReferenceStatus = $("block-reference-status");
     const sourcePane = container.querySelector<HTMLElement>(".typst-studio__source")!;
     const body = container.querySelector<HTMLElement>(".typst-studio__body")!;
 
@@ -158,6 +204,7 @@ export function mountStudio(
             onPageChange: (page, total) => {
                 pagesInfo.textContent = total ? `${page} / ${total} 页` : "";
             },
+            onLinkClick: openBlockLink,
         });
         pages.setPages(result.svg || []);
         pages.setZoom(zoom);
@@ -175,7 +222,7 @@ export function mountStudio(
             showPreviewLoading();
         }
         try {
-            const result = await typstCompiler.compileSvg(source, {blockId, title});
+            const result = await typstCompiler.compileSvg(source, {blockId, title, bibliography});
             if (disposed || token !== compileToken) {
                 return;
             }
@@ -207,6 +254,11 @@ export function mountStudio(
         setSaveState("保存中…", "muted");
         try {
             await updateBlockMarkdown(blockId, buildCustomBlockMarkdown(value));
+            // SiYuan rebuilds custom blocks from markdown on update and drops
+            // custom-* attributes, so restore the bibliography after the write.
+            if (bibliography) {
+                await setBlockAttrs(blockId, {"custom-typst-bibliography": bibliography});
+            }
             savedSource = value;
             const dirty = source !== value;
             setSaveState(dirty ? "未保存" : "已保存", dirty ? "dirty" : "ok");
@@ -261,7 +313,7 @@ export function mountStudio(
         const previous = compileState.textContent;
         compileState.textContent = "正在导出 PDF…";
         try {
-            const result = await typstCompiler.compilePdf(source, {blockId, title});
+            const result = await typstCompiler.compilePdf(source, {blockId, title, bibliography});
             if (!result.ok || !result.pdf) {
                 showDiagnostics(result.diagnostics);
                 host.notify("PDF 导出失败，请先修正源码错误。", "error");
@@ -284,6 +336,59 @@ export function mountStudio(
         }
     };
 
+    const saveBibliography = async () => {
+        if (host.isReadonly()) {
+            return;
+        }
+        const value = bibliographyInput.value;
+        bibliographyStatus.textContent = "保存中…";
+        try {
+            await setBlockAttrs(blockId, {"custom-typst-bibliography": value});
+            bibliography = value;
+            savedBibliography = value;
+            editor?.updateLspBibliography(value);
+            bibliographyStatus.textContent = "已保存";
+            void compile();
+        } catch (error) {
+            bibliographyStatus.textContent = "保存失败";
+            host.notify(error instanceof Error ? error.message : String(error), "error");
+        }
+    };
+
+    const openBlockReferenceDialog = () => {
+        if (!editor || host.isReadonly()) {
+            return;
+        }
+        blockReferenceId.value = "";
+        blockReferenceAnchor.value = "";
+        blockReferenceStatus.textContent = "";
+        blockReferenceDialog.hidden = false;
+        blockReferenceId.focus();
+    };
+
+    const confirmBlockReference = () => {
+        if (!editor || host.isReadonly()) {
+            return;
+        }
+        const raw = blockReferenceId.value.trim();
+        const direct = /^\(\(([0-9]{14}-[a-zA-Z0-9]+)(?:\s+"([^"]*)")?\)\)$/.exec(raw);
+        const id = direct?.[1] || raw;
+        if (!/^[0-9]{14}-[a-zA-Z0-9]+$/.test(id)) {
+            blockReferenceStatus.textContent = "块 ID 格式不正确。";
+            blockReferenceId.focus();
+            return;
+        }
+        const anchor = (blockReferenceAnchor.value.trim() || direct?.[2] || "").replaceAll('"', "").trim();
+        const text = anchor ? `((${id} "${anchor}"))` : `((${id}))`;
+        const selection = editor.view.state.selection.main;
+        editor.view.dispatch({
+            changes: {from: selection.from, to: selection.to, insert: text},
+            selection: {anchor: selection.from + text.length},
+        });
+        blockReferenceDialog.hidden = true;
+        editor.view.focus();
+    };
+
     const bindAction = (action: string, handler: () => void) => {
         container.querySelectorAll<HTMLElement>(`[data-action="${action}"]`).forEach((element) => {
             element.addEventListener("click", (event) => {
@@ -303,6 +408,38 @@ export function mountStudio(
             () => host.notify("源码已复制。"),
             () => host.notify("复制失败，请检查剪贴板权限。", "error"),
         );
+    });
+    bindAction("block-reference", openBlockReferenceDialog);
+    bindAction("close-block-reference", () => {
+        blockReferenceDialog.hidden = true;
+    });
+    bindAction("cancel-block-reference", () => {
+        blockReferenceDialog.hidden = true;
+    });
+    bindAction("confirm-block-reference", confirmBlockReference);
+    [blockReferenceId, blockReferenceAnchor].forEach((input) => {
+        input.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                confirmBlockReference();
+            } else if (event.key === "Escape") {
+                event.preventDefault();
+                blockReferenceDialog.hidden = true;
+            }
+        });
+    });
+    bindAction("bibliography", () => {
+        bibliographyInput.value = bibliography;
+        bibliographyStatus.textContent = bibliographyInput.value === savedBibliography ? "已保存" : "未保存";
+        bibliographyPanel.hidden = false;
+        bibliographyInput.focus();
+    });
+    bindAction("close-bibliography", () => {
+        bibliographyPanel.hidden = true;
+    });
+    bindAction("save-bibliography", () => void saveBibliography());
+    bibliographyInput.addEventListener("input", () => {
+        bibliographyStatus.textContent = bibliographyInput.value === savedBibliography ? "已保存" : "未保存";
     });
     bindAction("recompile", () => void compile());
     bindAction("zoom-out", () => {
@@ -343,15 +480,19 @@ export function mountStudio(
     const load = async () => {
         previewElement.innerHTML = loadingMarkup("正在读取 Typst 源码…");
         try {
-            const [kramdown, info] = await Promise.all([
+            const [kramdown, info, attrs] = await Promise.all([
                 getBlockKramdown(blockId),
                 getBlockInfo(blockId),
+                getBlockAttrs(blockId),
             ]);
             if (disposed) {
                 return;
             }
             source = parseCustomBlockKramdown(kramdown) ?? "";
             savedSource = source;
+            bibliography = attrs["custom-typst-bibliography"] || "";
+            savedBibliography = bibliography;
+            bibliographyInput.value = bibliography;
             title = info?.rootTitle || "Typst";
             titleElement.textContent = title;
             subtitleElement.textContent = "Typst 工作台";
@@ -364,6 +505,7 @@ export function mountStudio(
                 tinymist: {
                     enabled: host.config.tinymistEnabled,
                     blockId,
+                    bibliography,
                     onStatus: (status) => setLspState(
                         status.detail,
                         status.stage === "ready" ? "ok" : status.stage === "error" || status.stage === "unavailable" ? "error" : "muted",
@@ -389,6 +531,9 @@ export function mountStudio(
                 });
                 setSaveState("只读", "muted");
             }
+            container.querySelectorAll<HTMLButtonElement>('[data-action="save-bibliography"]').forEach((button) => {
+                button.disabled = host.isReadonly();
+            });
             setStats();
             if (initialLine) {
                 window.setTimeout(() => editor?.goToLine(initialLine), 50);

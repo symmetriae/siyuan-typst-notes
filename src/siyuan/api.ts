@@ -67,6 +67,51 @@ export async function getBlockInfo(id: string): Promise<BlockInfo | null> {
     }
 }
 
+export async function getBlockRefText(id: string): Promise<string> {
+    return post<string>("/api/block/getRefText", {id});
+}
+
+export interface BlockSuggestion {
+    id: string;
+    label: string;
+    detail: string;
+}
+
+interface SearchBlockLike {
+    id: string;
+    content?: string;
+    fcontent?: string;
+    name?: string;
+    hPath?: string;
+    defPath?: string;
+}
+
+function blockSuggestion(block: SearchBlockLike): BlockSuggestion {
+    const label = (block.content || block.fcontent || block.name || block.id)
+        .replace(/<[^>]+>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 120) || block.id;
+    return {
+        id: block.id,
+        label,
+        detail: block.hPath || block.defPath || block.id,
+    };
+}
+
+export async function searchBlockSuggestions(query: string): Promise<BlockSuggestion[]> {
+    const keyword = query.trim();
+    if (!keyword) {
+        const blocks = await post<Array<SearchBlockLike | null>>("/api/block/getRecentUpdatedBlocks", {});
+        return (blocks || []).filter((block): block is SearchBlockLike => Boolean(block)).slice(0, 20).map(blockSuggestion);
+    }
+    const data = await post<{blocks: Array<SearchBlockLike | null> | null}>("/api/search/fullTextSearchBlock", {
+        query: keyword,
+        pageSize: 20,
+    });
+    return (data.blocks || []).filter((block): block is SearchBlockLike => Boolean(block)).map(blockSuggestion);
+}
+
 export async function updateBlockMarkdown(id: string, markdown: string): Promise<void> {
     await post<BlockTransaction[]>("/api/block/updateBlock", {id, dataType: "markdown", data: markdown});
 }

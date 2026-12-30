@@ -44,6 +44,10 @@ const result = new Promise((resolve, reject) => {
     resultResolve = resolve;
     resultReject = reject;
 });
+let bibliographyResultResolve;
+const bibliographyResult = new Promise((resolve) => {
+    bibliographyResultResolve = resolve;
+});
 
 worker.on("message", (message) => {
     if (message.type === "ready") {
@@ -52,7 +56,11 @@ worker.on("message", (message) => {
         readyResolve(null);
         resultReject(new Error(message.message));
     } else if (message.type === "result") {
-        resultResolve(message);
+        if (message.id === 2) {
+            bibliographyResultResolve(message);
+        } else {
+            resultResolve(message);
+        }
     } else if (message.type === "status") {
         if (message.stage === "wasm") {
             console.log("status: loading wasm");
@@ -106,6 +114,30 @@ fn main() { println!("hello"); }
         process.exitCode = 1;
     } else {
         process.stdout.write(`first page bytes: ${message.svg[0].length}\n`);
+        const bibliography = `@article{einstein1905,
+  title = {Zur Elektrodynamik bewegter K{\\"o}rper},
+  author = {Einstein, Albert},
+  journal = {Annalen der Physik},
+  year = {1905}
+}`;
+        const citationSource = `= References
+
+Cite @einstein1905.
+
+#bibliography("references.bib", style: "ieee")`;
+        worker.postMessage({
+            type: "compile",
+            id: 2,
+            format: "svg",
+            source: citationSource,
+            bibliography,
+        });
+        const citationMessage = await bibliographyResult;
+        console.log(`bibliography compile ok=${citationMessage.ok}, pages=${citationMessage.svg?.length}`);
+        console.log("bibliography diagnostics", citationMessage.diagnostics);
+        if (!citationMessage.ok) {
+            process.exitCode = 1;
+        }
     }
 }
 

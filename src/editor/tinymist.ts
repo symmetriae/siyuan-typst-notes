@@ -33,6 +33,7 @@ export interface TinyMistDocument {
     uri: string;
     version: number;
     text: string;
+    bibliography?: string;
     refs: number;
 }
 
@@ -460,28 +461,43 @@ export class TinyMistManager {
         });
     }
 
+    private documentDir(blockId: string): string {
+        return this.modules!.path.join(this.rootDir, blockId.replace(/[^a-zA-Z0-9_-]/g, "_"));
+    }
+
+    private documentFile(document: TinyMistDocument): string {
+        return this.modules!.path.join(this.documentDir(document.blockId), "main.typ");
+    }
+
+    private bibliographyFile(document: TinyMistDocument): string {
+        return this.modules!.path.join(this.documentDir(document.blockId), "references.bib");
+    }
+
     private writeDocumentFile(document: TinyMistDocument) {
         if (!this.modules || !this.rootDir) {
             return;
         }
-        const file = this.modules.path.join(this.rootDir, `${document.blockId.replace(/[^a-zA-Z0-9_-]/g, "_")}.typ`);
-        this.modules.fs.writeFileSync(file, document.text, "utf8");
+        this.modules.fs.mkdirSync(this.documentDir(document.blockId), {recursive: true});
+        this.modules.fs.writeFileSync(this.documentFile(document), document.text, "utf8");
+        if (document.bibliography !== undefined) {
+            this.modules.fs.writeFileSync(this.bibliographyFile(document), document.bibliography, "utf8");
+        }
     }
 
-    async openDocument(blockId: string, text: string): Promise<TinyMistDocument> {
+    async openDocument(blockId: string, text: string, bibliography?: string): Promise<TinyMistDocument> {
         await this.ensureStarted();
-        const modules = this.modules!;
         const existing = this.documents.get(blockId);
         if (existing) {
             existing.refs += 1;
             return existing;
         }
-        const file = modules.path.join(this.rootDir, `${blockId.replace(/[^a-zA-Z0-9_-]/g, "_")}.typ`);
+        const file = this.modules!.path.join(this.documentDir(blockId), "main.typ");
         const document: TinyMistDocument = {
             blockId,
-            uri: modules.url.pathToFileURL(file).href,
+            uri: this.modules!.url.pathToFileURL(file).href,
             version: 1,
             text,
+            bibliography,
             refs: 1,
         };
         this.documents.set(blockId, document);
@@ -508,6 +524,21 @@ export class TinyMistManager {
             textDocument: {uri: document.uri, version: document.version},
             contentChanges: [{text}],
         });
+    }
+
+    async setDocumentBibliography(blockId: string, bibliography: string): Promise<void> {
+        const document = this.documents.get(blockId);
+        if (!document) {
+            return;
+        }
+        document.bibliography = bibliography;
+        this.writeDocumentFile(document);
+        if (this.process?.stdin?.writable) {
+            const uri = this.modules!.url.pathToFileURL(this.bibliographyFile(document)).href;
+            this.notify("workspace/didChangeWatchedFiles", {
+                changes: [{uri, type: 2}],
+            });
+        }
     }
 
     async saveDocument(blockId: string): Promise<void> {
@@ -538,7 +569,7 @@ export class TinyMistManager {
         this.documents.delete(blockId);
         if (this.modules && this.rootDir) {
             try {
-                this.modules.fs.rmSync(this.modules.path.join(this.rootDir, `${blockId.replace(/[^a-zA-Z0-9_-]/g, "_")}.typ`), {force: true});
+                this.modules.fs.rmSync(this.documentDir(blockId), {recursive: true, force: true});
             } catch {
                 // The process may already have exited.
             }

@@ -100,6 +100,8 @@ export interface TypstProjectContext {
     title?: string;
     /** Per-block project folder override, stored in the block's custom-typst-project attr. */
     projectDir?: string;
+    /** BibTeX contents stored in the block's custom-typst-bibliography attr. */
+    bibliography?: string;
 }
 
 export interface LocalTypstInfo {

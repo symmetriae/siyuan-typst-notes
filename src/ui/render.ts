@@ -4,12 +4,64 @@ import {escapeHtml} from "../util";
 export interface SvgPagesOptions {
     onPageChange?: (page: number, total: number) => void;
     onDiagnosticClick?: (diagnostic: TypstDiagnostic) => void;
+    onLinkClick?: (href: string) => void;
     lazy?: boolean;
 }
 
+let svgNamespaceCounter = 0;
+
+function inlineSvg(svg: string, prefix: string): SVGSVGElement | null {
+    const parsed = new DOMParser().parseFromString(svg, "image/svg+xml");
+    const root = parsed.documentElement as unknown as SVGSVGElement;
+    if (root.localName !== "svg" || parsed.querySelector("parsererror")) {
+        return null;
+    }
+    const elements = [root, ...Array.from(root.querySelectorAll("*"))];
+    const ids = new Map<string, string>();
+    for (const element of elements) {
+        const id = element.getAttribute("id");
+        if (id) {
+            const namespaced = `${prefix}${id}`;
+            ids.set(id, namespaced);
+            element.setAttribute("id", namespaced);
+        }
+    }
+    for (const element of elements) {
+        for (const attribute of Array.from(element.attributes)) {
+            if (attribute.name.startsWith("on")) {
+                element.removeAttribute(attribute.name);
+                continue;
+            }
+            let value = attribute.value;
+            // Only href-style attributes contain SVG fragment references. Color
+            // values such as fill="#ffffff" must not be namespaced.
+            if ((attribute.name === "href" || attribute.name === "xlink:href") && value.startsWith("#")) {
+                value = `#${prefix}${value.slice(1)}`;
+            }
+            value = value.replace(/url\(#([^)]+)\)/g, (_match, id: string) => `url(#${ids.get(id) || `${prefix}${id}`})`);
+            if (attribute.name === "aria-labelledby" || attribute.name === "aria-describedby") {
+                value = value.split(/\s+/).map((id) => ids.get(id) || id).join(" ");
+            }
+            if (value !== attribute.value) {
+                attribute.value = value;
+            }
+        }
+    }
+    root.querySelectorAll("style").forEach((style) => {
+        let css = style.textContent || "";
+        ids.forEach((namespaced, id) => {
+            css = css.split(`#${id}`).join(`#${namespaced}`);
+        });
+        style.textContent = css;
+    });
+    root.querySelectorAll("script").forEach((script) => script.remove());
+    root.classList.add("typst-page__svg", "typst-page__image");
+    return root;
+}
+
 /**
- * Renders Typst SVG pages as isolated <img> documents. Isolation matters: each
- * compiled page may define SVG ids, and several Typst blocks can live in one note.
+ * Renders Typst SVG pages inline so document links remain interactive. SVG ids
+ * are namespaced per page because several Typst blocks can live in one note.
  */
 export class SvgPagesView {
     readonly element: HTMLElement;
@@ -18,6 +70,7 @@ export class SvgPagesView {
     private total = 0;
     private current = 1;
     private options: SvgPagesOptions;
+    private namespace = `typst-svg-${++svgNamespaceCounter}`;
 
     constructor(options: SvgPagesOptions = {}) {
         this.options = options;
@@ -38,17 +91,34 @@ export class SvgPagesView {
             const page = document.createElement("div");
             page.className = "typst-page";
             page.dataset.page = String(index + 1);
-            const image = document.createElement("img");
-            image.className = "typst-page__image";
-            image.alt = `Typst 第 ${index + 1} 页`;
-            image.draggable = false;
-            if (this.options.lazy !== false) {
-                image.loading = "lazy";
+            const root = inlineSvg(svg, `${this.namespace}-${index + 1}-`);
+            if (root) {
+                root.setAttribute("role", "img");
+                root.setAttribute("aria-label", `Typst 第 ${index + 1} 页`);
+                root.querySelectorAll("a").forEach((anchor) => {
+                    const href = anchor.getAttribute("href")
+                        || anchor.getAttributeNS("http://www.w3.org/1999/xlink", "href");
+                    if (href?.startsWith("siyuan://blocks/") && this.options.onLinkClick) {
+                        anchor.addEventListener("click", (event) => {
+                            event.preventDefault();
+                            this.options.onLinkClick?.(href);
+                        });
+                    }
+                });
+                page.append(root);
+            } else {
+                const image = document.createElement("img");
+                image.className = "typst-page__image";
+                image.alt = `Typst 第 ${index + 1} 页`;
+                image.draggable = false;
+                if (this.options.lazy !== false) {
+                    image.loading = "lazy";
+                }
+                const url = URL.createObjectURL(new Blob([svg], {type: "image/svg+xml"}));
+                this.urls.push(url);
+                image.src = url;
+                page.append(image);
             }
-            const url = URL.createObjectURL(new Blob([svg], {type: "image/svg+xml"}));
-            this.urls.push(url);
-            image.src = url;
-            page.append(image);
             this.pagesElement.append(page);
         });
         this.options.onPageChange?.(this.current, this.total);
